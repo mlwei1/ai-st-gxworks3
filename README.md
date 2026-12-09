@@ -73,6 +73,10 @@ ST 文本导入（剪贴板也是专有二进制）。但 GX Works3 支持 **IEC
 4. 双击 `ai-test.cmd` 验证连通；
 5. 之后双击 `AI-ST-GXWorks3.exe` 打开图形界面（AI 配置 / 生成 / 检查 / 案例）；`launcher.cmd` 是 CLI 备用入口。
 
+<p align="center">
+  <img src="docs/images/gui.png" width="760" alt="AI-ST-GXWorks3 Windows 图形界面">
+</p>
+
 离线安装：把 Node Windows zip 放进 `runtime\`，运行 `install.cmd -Offline`。
 详见 [docs/安装与首次使用.md](docs/安装与首次使用.md)。
 

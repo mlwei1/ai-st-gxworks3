@@ -1,7 +1,8 @@
-﻿using System;
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Text;
 using System.Windows.Forms;
@@ -9,21 +10,36 @@ using System.Windows.Forms;
 internal static class GuiProgram
 {
     [STAThread]
-    private static void Main()
+    private static void Main(string[] args)
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new MainForm());
+        int page = 0;
+        if (args.Length >= 2 && args[0] == "--page")
+        {
+            int.TryParse(args[1], out page);
+        }
+        Application.Run(new MainForm(page));
     }
 }
 
 internal sealed class MainForm : Form
 {
+    private static readonly Color Bg = Color.FromArgb(243, 245, 249);
+    private static readonly Color CardBg = Color.White;
+    private static readonly Color Primary = Color.FromArgb(37, 99, 235);
+    private static readonly Color PrimaryDark = Color.FromArgb(29, 78, 216);
+    private static readonly Color TextColor = Color.FromArgb(31, 41, 55);
+    private static readonly Color Muted = Color.FromArgb(107, 114, 128);
+    private static readonly Color Border = Color.FromArgb(229, 231, 235);
+    private static readonly Color LogBg = Color.FromArgb(15, 23, 42);
+
     private readonly string root = AppDomain.CurrentDomain.BaseDirectory;
     private readonly List<Button> actionButtons = new List<Button>();
+    private readonly List<Button> navButtons = new List<Button>();
+    private readonly List<Panel> pages = new List<Panel>();
     private bool busy;
 
-    private TabControl tabs;
     private ComboBox providerBox;
     private TextBox baseUrlBox;
     private TextBox modelBox;
@@ -37,8 +53,8 @@ internal sealed class MainForm : Form
     private TextBox requirementBox;
     private TextBox ioFileBox;
     private TextBox aiOutBox;
-    private Label templateHint;
-    private Label aiHint;
+    private Panel templateCard;
+    private Panel aiCard;
 
     private TextBox checkFileBox;
     private TextBox caseFileBox;
@@ -49,221 +65,629 @@ internal sealed class MainForm : Form
     private Label statusLabel;
     private string lastOutputDir;
 
-    public MainForm()
+    public MainForm(int initialPage)
     {
         Text = "AI-ST-GXWorks3 — 三菱 ST 工程工作台";
         StartPosition = FormStartPosition.CenterScreen;
-        MinimumSize = new Size(900, 650);
-        Size = new Size(1000, 760);
-        Font = new Font("Microsoft YaHei UI", 9F);
+        MinimumSize = new Size(900, 600);
+        Size = new Size(1040, 680);
+        WindowState = FormWindowState.Maximized;
+        BackColor = Bg;
+        Font = new Font("Microsoft YaHei UI", 9.5F);
         AutoScaleMode = AutoScaleMode.Dpi;
 
         BuildUi();
         FillProviders();
         LoadSpecs();
+        ShowPage(initialPage);
     }
 
     private void BuildUi()
     {
-        var split = new SplitContainer();
-        split.Size = new Size(1000, 700);
-        split.Dock = DockStyle.Fill;
-        split.Orientation = Orientation.Horizontal;
-        split.Panel1MinSize = 300;
-        split.Panel2MinSize = 120;
-        split.SplitterDistance = 520;
-        Controls.Add(split);
+        var main = new TableLayoutPanel();
+        main.Dock = DockStyle.Fill;
+        main.BackColor = Bg;
+        main.Padding = new Padding(14, 8, 14, 8);
+        main.ColumnCount = 2;
+        main.RowCount = 1;
+        main.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 150));
+        main.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
-        tabs = new TabControl();
-        tabs.Dock = DockStyle.Fill;
-        split.Panel1.Controls.Add(tabs);
+        var sidebar = BuildSidebar();
+        var content = new Panel();
+        content.Dock = DockStyle.Fill;
+        content.BackColor = Bg;
+        content.Padding = new Padding(14, 0, 0, 0);
 
-        tabs.TabPages.Add(BuildAiTab());
-        tabs.TabPages.Add(BuildGenerateTab());
-        tabs.TabPages.Add(BuildToolsTab());
+        pages.Add(BuildAiPage());
+        pages.Add(BuildGeneratePage());
+        pages.Add(BuildToolsPage());
+        foreach (Panel page in pages)
+        {
+            page.Visible = false;
+            content.Controls.Add(page);
+        }
 
-        var logPanel = new Panel();
-        logPanel.Dock = DockStyle.Fill;
-        split.Panel2.Controls.Add(logPanel);
+        main.Controls.Add(sidebar, 0, 0);
+        main.Controls.Add(content, 1, 0);
+
+        var root = new TableLayoutPanel();
+        root.Dock = DockStyle.Fill;
+        root.ColumnCount = 1;
+        root.RowCount = 3;
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 76));
+        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 170));
+        root.Controls.Add(BuildHeader(), 0, 0);
+        root.Controls.Add(main, 0, 1);
+        root.Controls.Add(BuildLogPanel(), 0, 2);
+        Controls.Add(root);
+    }
+
+    private Panel BuildHeader()
+    {
+        var header = new Panel();
+        header.Dock = DockStyle.Fill;
+        header.Margin = new Padding(0);
+        header.BackColor = Color.White;
+        header.Padding = new Padding(20, 12, 20, 12);
+        header.Paint += delegate(object s, PaintEventArgs e)
+        {
+            using (var pen = new Pen(Border))
+            {
+                e.Graphics.DrawLine(pen, 0, header.Height - 1, header.Width, header.Height - 1);
+            }
+        };
+
+        var layout = new TableLayoutPanel();
+        layout.Dock = DockStyle.Fill;
+        layout.ColumnCount = 3;
+        layout.RowCount = 1;
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 48));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+        var logo = new CardPanel();
+        logo.Width = 40;
+        logo.Height = 40;
+        logo.Radius = 11;
+        logo.BackColor = Primary;
+        logo.BorderColor = Primary;
+        logo.Padding = new Padding(0);
+        logo.Anchor = AnchorStyles.Left;
+        var logoText = new Label();
+        logoText.Text = "AI";
+        logoText.Dock = DockStyle.Fill;
+        logoText.TextAlign = ContentAlignment.MiddleCenter;
+        logoText.ForeColor = Color.White;
+        logoText.Font = new Font("Microsoft YaHei UI", 11F, FontStyle.Bold);
+        logo.Controls.Add(logoText);
+
+        var titleBlock = new Panel();
+        titleBlock.Dock = DockStyle.Fill;
+        titleBlock.BackColor = Color.Transparent;
+        var title = new Label();
+        title.Text = "AI-ST-GXWorks3";
+        title.Dock = DockStyle.Top;
+        title.Height = 28;
+        title.Font = new Font("Microsoft YaHei UI", 14F, FontStyle.Bold);
+        title.ForeColor = TextColor;
+        var subtitle = new Label();
+        subtitle.Text = "三菱 GX Works3 ST 工程工作台 · 生成 / 校验 / 交付 / 习惯沉淀";
+        subtitle.Dock = DockStyle.Top;
+        subtitle.Height = 20;
+        subtitle.Font = new Font("Microsoft YaHei UI", 9F);
+        subtitle.ForeColor = Muted;
+        titleBlock.Controls.Add(subtitle);
+        titleBlock.Controls.Add(title);
 
         statusLabel = new Label();
         statusLabel.Text = "就绪";
-        statusLabel.Dock = DockStyle.Top;
-        statusLabel.Height = 24;
-        statusLabel.TextAlign = ContentAlignment.MiddleLeft;
-        logPanel.Controls.Add(statusLabel);
+        statusLabel.AutoSize = true;
+        statusLabel.Padding = new Padding(12, 7, 12, 7);
+        statusLabel.BackColor = Color.FromArgb(236, 253, 243);
+        statusLabel.ForeColor = Color.FromArgb(4, 120, 87);
+        statusLabel.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold);
+        statusLabel.Anchor = AnchorStyles.Right;
 
-        var clear = new Button();
-        clear.Text = "清空日志";
-        clear.Width = 100;
-        clear.Height = 28;
-        clear.Dock = DockStyle.Bottom;
-        clear.Click += delegate { logBox.Clear(); };
-        logPanel.Controls.Add(clear);
+        layout.Controls.Add(logo, 0, 0);
+        layout.Controls.Add(titleBlock, 1, 0);
+        layout.Controls.Add(statusLabel, 2, 0);
+        header.Controls.Add(layout);
+        return header;
+    }
+
+    private Panel BuildSidebar()
+    {
+        var sidebar = new Panel();
+        sidebar.Dock = DockStyle.Fill;
+        sidebar.BackColor = Color.Transparent;
+        sidebar.Padding = new Padding(0, 4, 8, 0);
+
+        var flow = new FlowLayoutPanel();
+        flow.Dock = DockStyle.Top;
+        flow.FlowDirection = FlowDirection.TopDown;
+        flow.WrapContents = false;
+        flow.AutoSize = true;
+        flow.BackColor = Color.Transparent;
+
+        var caption = new Label();
+        caption.Text = "工作台";
+        caption.Width = 170;
+        caption.Height = 26;
+        caption.ForeColor = Muted;
+        caption.Font = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Bold);
+        caption.TextAlign = ContentAlignment.MiddleLeft;
+        caption.Margin = new Padding(8, 0, 0, 8);
+        flow.Controls.Add(caption);
+
+        AddNav(flow, "AI 模型配置", 0);
+        AddNav(flow, "生成程序", 1);
+        AddNav(flow, "检查 / 案例", 2);
+
+        var version = new Label();
+        version.Dock = DockStyle.Bottom;
+        version.Height = 28;
+        version.Text = "v0.8.5 · 本地运行";
+        version.ForeColor = Color.FromArgb(156, 163, 175);
+        version.Font = new Font("Microsoft YaHei UI", 8.5F);
+        version.TextAlign = ContentAlignment.MiddleLeft;
+
+        sidebar.Controls.Add(flow);
+        sidebar.Controls.Add(version);
+        return sidebar;
+    }
+
+    private void AddNav(FlowLayoutPanel flow, string text, int index)
+    {
+        var button = new Button();
+        button.Text = text;
+        button.Width = 170;
+        button.Height = 42;
+        button.Margin = new Padding(0, 0, 0, 4);
+        button.FlatStyle = FlatStyle.Flat;
+        button.FlatAppearance.BorderSize = 0;
+        button.FlatAppearance.MouseOverBackColor = Color.FromArgb(235, 239, 247);
+        button.FlatAppearance.MouseDownBackColor = Color.FromArgb(224, 231, 245);
+        button.BackColor = Color.Transparent;
+        button.ForeColor = Color.FromArgb(55, 65, 81);
+        button.Font = new Font("Microsoft YaHei UI", 9.5F);
+        button.TextAlign = ContentAlignment.MiddleLeft;
+        button.Padding = new Padding(14, 0, 0, 0);
+        button.Cursor = Cursors.Hand;
+        button.Click += delegate { ShowPage(index); };
+        navButtons.Add(button);
+        flow.Controls.Add(button);
+    }
+
+    private Panel BuildAiPage()
+    {
+        var page = NewPage();
+        var flow = NewPageFlow();
+        var card = NewCard("配置 AI 模型", "选择 provider，填 API Key。Key 只保存在本机，不会提交到 git。");
+        var body = (TableLayoutPanel)card.Tag;
+        int row = 0;
+
+        providerBox = new ComboBox();
+        providerBox.DropDownStyle = ComboBoxStyle.DropDownList;
+        providerBox.SelectedIndexChanged += delegate { ApplyPreset(); };
+        AddField(body, "Provider", providerBox, ref row);
+
+        baseUrlBox = new TextBox();
+        AddField(body, "Base URL", baseUrlBox, ref row);
+
+        modelBox = new TextBox();
+        AddField(body, "Model", modelBox, ref row);
+
+        apiKeyBox = new TextBox();
+        apiKeyBox.UseSystemPasswordChar = true;
+        AddField(body, "API Key", apiKeyBox, ref row);
+
+        var buttons = NewButtonRow();
+        var save = PrimaryButton("保存配置", delegate { SaveAiConfig(); });
+        var test = SecondaryButton("测试连接", delegate { RunCli("ai test", "", null); });
+        var status = SecondaryButton("查看状态", delegate { RunCli("ai status", "", null); });
+        actionButtons.Add(save);
+        actionButtons.Add(test);
+        actionButtons.Add(status);
+        buttons.Controls.Add(save);
+        buttons.Controls.Add(test);
+        buttons.Controls.Add(status);
+        AddWide(body, buttons, ref row);
+
+        aiStatus = new Label();
+        aiStatus.Text = "提示：保存后点“测试连接”，看到“连通正常”即可开始使用。";
+        aiStatus.AutoSize = true;
+        aiStatus.ForeColor = Muted;
+        aiStatus.Margin = new Padding(0, 6, 0, 6);
+        AddWide(body, aiStatus, ref row);
+
+        var help = new Label();
+        help.Text = "支持：deepseek / qwen / openai / anthropic / moonshot / ollama / custom。\r\n"
+            + "Ollama 本地模型不需要 key；custom 需要自己填 Base URL 和 Model。\r\n"
+            + "配置文件：%APPDATA%\\ai-st-gxworks3\\config.json";
+        help.AutoSize = true;
+        help.ForeColor = Muted;
+        AddWide(body, help, ref row);
+
+        flow.Controls.Add(card);
+        page.Controls.Add(flow);
+        return page;
+    }
+
+    private Panel BuildGeneratePage()
+    {
+        var page = NewPage();
+        var flow = NewPageFlow();
+
+        var modeCard = NewCard("生成方式", "模板路径不需要 AI；自然语言路径需要先配置 AI 模型。");
+        var modeBody = (TableLayoutPanel)modeCard.Tag;
+        int modeRow = 0;
+        var modeButtons = new FlowLayoutPanel();
+        modeButtons.AutoSize = true;
+        modeButtons.Dock = DockStyle.Top;
+        modeButtons.Margin = new Padding(0, 2, 0, 2);
+        templateMode = new RadioButton();
+        templateMode.Text = "模板 / Spec";
+        templateMode.AutoSize = true;
+        templateMode.Checked = true;
+        templateMode.Margin = new Padding(0, 4, 22, 4);
+        aiMode = new RadioButton();
+        aiMode.Text = "AI 自然语言";
+        aiMode.AutoSize = true;
+        aiMode.Margin = new Padding(0, 4, 0, 4);
+        modeButtons.Controls.Add(templateMode);
+        modeButtons.Controls.Add(aiMode);
+        AddWide(modeBody, modeButtons, ref modeRow);
+        flow.Controls.Add(modeCard);
+
+        templateCard = NewCard("模板生成", "选择 specs/ 下的 spec，生成 ST + IEC XML + 标签 CSV。");
+        var templateBody = (TableLayoutPanel)templateCard.Tag;
+        int templateRow = 0;
+        specBox = new ComboBox();
+        specBox.DropDownStyle = ComboBoxStyle.DropDownList;
+        AddField(templateBody, "Spec", specBox, ref templateRow);
+        outDirBox = new TextBox();
+        outDirBox.Text = "out";
+        AddField(templateBody, "输出目录", FileRow(outDirBox, delegate { BrowseFolder(outDirBox); }), ref templateRow);
+        var templateButtons = NewButtonRow();
+        var genTemplate = PrimaryButton("生成", delegate { GenerateTemplate(); });
+        var openOut = SecondaryButton("打开输出目录", delegate { OpenOutput(); });
+        actionButtons.Add(genTemplate);
+        actionButtons.Add(openOut);
+        templateButtons.Controls.Add(genTemplate);
+        templateButtons.Controls.Add(openOut);
+        AddWide(templateBody, templateButtons, ref templateRow);
+        flow.Controls.Add(templateCard);
+
+        aiCard = NewCard("AI 自然语言生成", "输入控制需求，可选 IO 表文件。生成 ST + IEC XML。");
+        var aiBody = (TableLayoutPanel)aiCard.Tag;
+        int aiRow = 0;
+        requirementBox = new TextBox();
+        requirementBox.Multiline = true;
+        requirementBox.Height = 96;
+        requirementBox.ScrollBars = ScrollBars.Vertical;
+        requirementBox.Text = "电机启停控制：X0 启动，X1 停止，X2 故障，Y0 输出；故障时立即停止，故障消失后需重新启动。";
+        AddWide(aiBody, requirementBox, ref aiRow);
+        ioFileBox = new TextBox();
+        AddField(aiBody, "IO 表（可选）", FileRow(ioFileBox, delegate { BrowseFile(ioFileBox, "文本/CSV|*.txt;*.csv|所有文件|*.*"); }), ref aiRow);
+        aiOutBox = new TextBox();
+        aiOutBox.Text = Path.Combine("out", "ai_generated.st");
+        AddField(aiBody, "输出 ST", FileRow(aiOutBox, delegate { BrowseSave(aiOutBox, "ST|*.st"); }), ref aiRow);
+        var aiButtons = NewButtonRow();
+        var genAi = PrimaryButton("AI 生成", delegate { GenerateAi(); });
+        actionButtons.Add(genAi);
+        aiButtons.Controls.Add(genAi);
+        AddWide(aiBody, aiButtons, ref aiRow);
+        flow.Controls.Add(aiCard);
+
+        templateMode.CheckedChanged += delegate { ApplyMode(); };
+        aiMode.CheckedChanged += delegate { ApplyMode(); };
+        ApplyMode();
+        page.Controls.Add(flow);
+        return page;
+    }
+
+    private Panel BuildToolsPage()
+    {
+        var page = NewPage();
+        var flow = NewPageFlow();
+
+        var checkCard = NewCard("检查 ST", "语法 + 三菱方言 + 语义完整性检查。");
+        var checkBody = (TableLayoutPanel)checkCard.Tag;
+        int checkRow = 0;
+        checkFileBox = new TextBox();
+        AddField(checkBody, "ST 文件", FileRow(checkFileBox, delegate { BrowseFile(checkFileBox, "ST|*.st;*.txt|所有文件|*.*"); }), ref checkRow);
+        var checkButtons = NewButtonRow();
+        var check = PrimaryButton("开始检查", delegate { CheckSt(); });
+        actionButtons.Add(check);
+        checkButtons.Controls.Add(check);
+        AddWide(checkBody, checkButtons, ref checkRow);
+        flow.Controls.Add(checkCard);
+
+        var caseCard = NewCard("用户案例回收", "支持 GX Works3 导出的 IEC XML 或 ST 文本；不解析 .gx3。");
+        var caseBody = (TableLayoutPanel)caseCard.Tag;
+        int caseRow = 0;
+        caseFileBox = new TextBox();
+        AddField(caseBody, "案例文件", FileRow(caseFileBox, delegate { BrowseFile(caseFileBox, "ST/XML|*.st;*.xml;*.txt|所有文件|*.*"); }), ref caseRow);
+        baselineBox = new TextBox();
+        AddField(caseBody, "Baseline（可选）", FileRow(baselineBox, delegate { BrowseFile(baselineBox, "Spec/ST/XML|*.json;*.st;*.xml|所有文件|*.*"); }), ref caseRow);
+        fieldTestsBox = new TextBox();
+        AddField(caseBody, "真机测试（可选）", FileRow(fieldTestsBox, delegate { BrowseFile(fieldTestsBox, "JSON|*.json|所有文件|*.*"); }), ref caseRow);
+        var caseButtons = NewButtonRow();
+        var analyze = PrimaryButton("分析案例", delegate { AnalyzeCase(); });
+        actionButtons.Add(analyze);
+        caseButtons.Controls.Add(analyze);
+        AddWide(caseBody, caseButtons, ref caseRow);
+        flow.Controls.Add(caseCard);
+
+        var evalCard = NewCard("评测与文档", "跑 8 个基准场景；或打开安装/首次使用文档。");
+        var evalBody = (TableLayoutPanel)evalCard.Tag;
+        int evalRow = 0;
+        var evalButtons = NewButtonRow();
+        var eval = PrimaryButton("跑基准评测", delegate { RunCli("eval", "--bench -o out/eval", null); });
+        var docs = SecondaryButton("打开使用文档", delegate { OpenPath(Path.Combine(root, "docs", "安装与首次使用.md")); });
+        actionButtons.Add(eval);
+        actionButtons.Add(docs);
+        evalButtons.Controls.Add(eval);
+        evalButtons.Controls.Add(docs);
+        AddWide(evalBody, evalButtons, ref evalRow);
+        var evalHint = new Label();
+        evalHint.Text = "评测：L0 + L2 自动；L1/L3 需要 --results 注入。报告在 out/eval/eval.md。";
+        evalHint.AutoSize = true;
+        evalHint.ForeColor = Muted;
+        AddWide(evalBody, evalHint, ref evalRow);
+        flow.Controls.Add(evalCard);
+
+        page.Controls.Add(flow);
+        return page;
+    }
+
+    private Panel BuildLogPanel()
+    {
+        var panel = new Panel();
+        panel.Dock = DockStyle.Fill;
+        panel.Margin = new Padding(0);
+        panel.BackColor = LogBg;
+        panel.Padding = new Padding(16, 10, 16, 12);
 
         logBox = new TextBox();
         logBox.Multiline = true;
         logBox.ReadOnly = true;
-        logBox.ScrollBars = ScrollBars.Both;
-        logBox.WordWrap = false;
+        logBox.ScrollBars = ScrollBars.Vertical;
+        logBox.WordWrap = true;
         logBox.Dock = DockStyle.Fill;
-        logBox.Font = new Font("Consolas", 9F);
-        logBox.BackColor = Color.FromArgb(250, 250, 250);
-        logPanel.Controls.Add(logBox);
-        logBox.BringToFront();
+        logBox.BorderStyle = BorderStyle.None;
+        logBox.BackColor = LogBg;
+        logBox.ForeColor = Color.FromArgb(209, 213, 219);
+        logBox.Font = new Font("Consolas", 9.5F);
+
+        var header = new Panel();
+        header.Dock = DockStyle.Top;
+        header.Height = 28;
+        header.BackColor = LogBg;
+
+        var title = new Label();
+        title.Text = "运行日志";
+        title.AutoSize = true;
+        title.ForeColor = Color.FromArgb(156, 163, 175);
+        title.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold);
+        title.Dock = DockStyle.Left;
+        title.TextAlign = ContentAlignment.MiddleLeft;
+
+        var clear = new Button();
+        clear.Text = "清空";
+        clear.Width = 64;
+        clear.Height = 24;
+        clear.Dock = DockStyle.Right;
+        clear.FlatStyle = FlatStyle.Flat;
+        clear.FlatAppearance.BorderSize = 0;
+        clear.BackColor = Color.FromArgb(30, 41, 59);
+        clear.ForeColor = Color.FromArgb(209, 213, 219);
+        clear.Cursor = Cursors.Hand;
+        clear.Click += delegate { logBox.Clear(); };
+
+        header.Controls.Add(clear);
+        header.Controls.Add(title);
+        panel.Controls.Add(logBox);
+        panel.Controls.Add(header);
+        return panel;
     }
 
-    private TabPage BuildAiTab()
+    private Panel NewPage()
     {
-        var page = new TabPage("1. 配置 AI 模型");
-
-        AddLabel(page, "Provider", 20, 22);
-        providerBox = new ComboBox();
-        providerBox.Left = 130; providerBox.Top = 18; providerBox.Width = 220;
-        providerBox.DropDownStyle = ComboBoxStyle.DropDownList;
-        providerBox.SelectedIndexChanged += delegate { ApplyPreset(); };
-        page.Controls.Add(providerBox);
-
-        AddLabel(page, "Base URL", 20, 64);
-        baseUrlBox = AddTextBox(page, 130, 60, 620);
-
-        AddLabel(page, "Model", 20, 106);
-        modelBox = AddTextBox(page, 130, 102, 380);
-
-        AddLabel(page, "API Key", 20, 148);
-        apiKeyBox = AddTextBox(page, 130, 144, 500);
-        apiKeyBox.UseSystemPasswordChar = true;
-
-        var save = AddButton(page, "保存配置", 130, 190, 120, delegate { SaveAiConfig(); });
-        var test = AddButton(page, "测试连接", 265, 190, 120, delegate { RunCli("ai test", "", null); });
-        var status = AddButton(page, "查看状态", 400, 190, 120, delegate { RunCli("ai status", "", null); });
-        actionButtons.Add(save);
-        actionButtons.Add(test);
-        actionButtons.Add(status);
-
-        aiStatus = new Label();
-        aiStatus.Left = 20; aiStatus.Top = 240; aiStatus.Width = 900; aiStatus.Height = 60;
-        aiStatus.Text = "提示：key 只保存在本机；保存后点“测试连接”。";
-        aiStatus.ForeColor = Color.DimGray;
-        page.Controls.Add(aiStatus);
-
-        var help = new Label();
-        help.Left = 20; help.Top = 300; help.Width = 920; help.Height = 120;
-        help.Text = "支持的 Provider：deepseek / qwen / openai / anthropic / moonshot / ollama / custom。\r\n"
-            + "本地 Ollama 不需要 key；custom 需要自己填 Base URL 和 Model。\r\n"
-            + "配置文件：%APPDATA%\\ai-st-gxworks3\\config.json（不会提交到 git）。";
-        help.ForeColor = Color.DimGray;
-        page.Controls.Add(help);
-
+        var page = new Panel();
+        page.Dock = DockStyle.Fill;
+        page.BackColor = Bg;
         return page;
     }
 
-    private TabPage BuildGenerateTab()
+    private FlowLayoutPanel NewPageFlow()
     {
-        var page = new TabPage("2. 生成程序");
-
-        templateMode = new RadioButton();
-        templateMode.Text = "模板 / Spec";
-        templateMode.Left = 20; templateMode.Top = 18; templateMode.Width = 130;
-        templateMode.Checked = true;
-        page.Controls.Add(templateMode);
-
-        aiMode = new RadioButton();
-        aiMode.Text = "AI 自然语言";
-        aiMode.Left = 160; aiMode.Top = 18; aiMode.Width = 130;
-        page.Controls.Add(aiMode);
-
-        templateHint = new Label();
-        templateHint.Text = "选择 specs/ 下的 spec，生成 ST + IEC XML + 标签 CSV。";
-        templateHint.Left = 20; templateHint.Top = 52; templateHint.Width = 920;
-        templateHint.ForeColor = Color.DimGray;
-        page.Controls.Add(templateHint);
-
-        AddLabel(page, "Spec", 20, 88);
-        specBox = new ComboBox();
-        specBox.Left = 130; specBox.Top = 84; specBox.Width = 560;
-        specBox.DropDownStyle = ComboBoxStyle.DropDownList;
-        page.Controls.Add(specBox);
-
-        AddLabel(page, "输出目录", 20, 130);
-        outDirBox = AddTextBox(page, 130, 126, 560);
-        outDirBox.Text = "out";
-        AddButton(page, "浏览…", 700, 124, 80, delegate { BrowseFolder(outDirBox); });
-        var genTemplate = AddButton(page, "生成", 130, 168, 120, delegate { GenerateTemplate(); });
-        var openOut = AddButton(page, "打开输出目录", 265, 168, 130, delegate { OpenOutput(); });
-        actionButtons.Add(genTemplate);
-        actionButtons.Add(openOut);
-
-        aiHint = new Label();
-        aiHint.Text = "输入控制需求；可选 IO 表文件。生成 ST + IEC XML。";
-        aiHint.Left = 20; aiHint.Top = 218; aiHint.Width = 920;
-        aiHint.ForeColor = Color.DimGray;
-        page.Controls.Add(aiHint);
-
-        AddLabel(page, "控制需求", 20, 252);
-        requirementBox = new TextBox();
-        requirementBox.Left = 20; requirementBox.Top = 276; requirementBox.Width = 900; requirementBox.Height = 90;
-        requirementBox.Multiline = true;
-        requirementBox.ScrollBars = ScrollBars.Vertical;
-        requirementBox.Text = "电机启停控制：X0 启动，X1 停止，X2 故障，Y0 输出；故障时立即停止，故障消失后需重新启动。";
-        page.Controls.Add(requirementBox);
-
-        AddLabel(page, "IO 表", 20, 382);
-        ioFileBox = AddTextBox(page, 130, 378, 560);
-        AddButton(page, "浏览…", 700, 376, 80, delegate { BrowseFile(ioFileBox, "文本/CSV|*.txt;*.csv|所有文件|*.*"); });
-
-        AddLabel(page, "输出 ST", 20, 424);
-        aiOutBox = AddTextBox(page, 130, 420, 560);
-        aiOutBox.Text = Path.Combine("out", "ai_generated.st");
-        AddButton(page, "浏览…", 700, 418, 80, delegate { BrowseSave(aiOutBox, "ST|*.st"); });
-        var genAi = AddButton(page, "AI 生成", 130, 462, 120, delegate { GenerateAi(); });
-        actionButtons.Add(genAi);
-
-        ApplyMode();
-        templateMode.CheckedChanged += delegate { ApplyMode(); };
-        aiMode.CheckedChanged += delegate { ApplyMode(); };
-        return page;
+        var flow = new FlowLayoutPanel();
+        flow.Dock = DockStyle.Fill;
+        flow.AutoScroll = true;
+        flow.FlowDirection = FlowDirection.TopDown;
+        flow.WrapContents = false;
+        flow.BackColor = Bg;
+        flow.Padding = new Padding(0, 0, 10, 0);
+        flow.Resize += delegate { ResizeCards(flow); };
+        flow.SizeChanged += delegate { ResizeCards(flow); };
+        flow.ControlAdded += delegate { ResizeCards(flow); };
+        return flow;
     }
 
-    private TabPage BuildToolsTab()
+    private void ResizeCards(FlowLayoutPanel flow)
     {
-        var page = new TabPage("3. 检查 / 案例 / 评测");
+        int width = Math.Min(
+            flow.ClientSize.Width - flow.Padding.Left - flow.Padding.Right - 30,
+            ClientSize.Width - 300);
+        if (width < 420) width = 420;
+        foreach (Control c in flow.Controls)
+        {
+            c.MinimumSize = new Size(width, 0);
+            c.MaximumSize = new Size(width, 0);
+            c.Width = width;
+        }
+    }
 
-        AddLabel(page, "检查 ST", 20, 22);
-        checkFileBox = AddTextBox(page, 130, 18, 600);
-        AddButton(page, "浏览…", 740, 16, 80, delegate { BrowseFile(checkFileBox, "ST|*.st;*.txt|所有文件|*.*"); });
-        var check = AddButton(page, "检查", 830, 16, 90, delegate { CheckSt(); });
-        actionButtons.Add(check);
+    private CardPanel NewCard(string title, string subtitle)
+    {
+        var card = new CardPanel();
+        card.AutoSize = true;
+        card.AutoSizeMode = AutoSizeMode.GrowAndShrink;
+        card.Width = 800;
+        card.Margin = new Padding(0, 0, 0, 14);
+        card.Padding = new Padding(20, 16, 20, 18);
 
-        AddLabel(page, "用户案例", 20, 70);
-        caseFileBox = AddTextBox(page, 130, 66, 600);
-        AddButton(page, "浏览…", 740, 64, 80, delegate { BrowseFile(caseFileBox, "ST/XML|*.st;*.xml;*.txt|所有文件|*.*"); });
+        var outer = new TableLayoutPanel();
+        outer.Dock = DockStyle.Top;
+        outer.AutoSize = true;
+        outer.ColumnCount = 1;
+        outer.RowCount = 3;
+        outer.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        outer.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        outer.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-        AddLabel(page, "Baseline", 20, 112);
-        baselineBox = AddTextBox(page, 130, 108, 600);
-        AddButton(page, "浏览…", 740, 106, 80, delegate { BrowseFile(baselineBox, "Spec/ST/XML|*.json;*.st;*.xml|所有文件|*.*"); });
+        var titleLabel = new Label();
+        titleLabel.Text = title;
+        titleLabel.AutoSize = true;
+        titleLabel.Font = new Font("Microsoft YaHei UI", 12F, FontStyle.Bold);
+        titleLabel.ForeColor = TextColor;
+        titleLabel.Margin = new Padding(0, 0, 0, 2);
 
-        AddLabel(page, "真机测试", 20, 154);
-        fieldTestsBox = AddTextBox(page, 130, 150, 600);
-        AddButton(page, "浏览…", 740, 148, 80, delegate { BrowseFile(fieldTestsBox, "JSON|*.json|所有文件|*.*"); });
-        var analyze = AddButton(page, "分析案例", 130, 192, 120, delegate { AnalyzeCase(); });
-        actionButtons.Add(analyze);
+        var subtitleLabel = new Label();
+        subtitleLabel.Text = subtitle;
+        subtitleLabel.AutoSize = true;
+        subtitleLabel.Font = new Font("Microsoft YaHei UI", 9F);
+        subtitleLabel.ForeColor = Muted;
+        subtitleLabel.Margin = new Padding(0, 0, 0, 0);
 
-        var eval = AddButton(page, "跑基准评测", 20, 250, 140, delegate { RunCli("eval", "--bench -o out/eval", null); });
-        actionButtons.Add(eval);
+        var body = new TableLayoutPanel();
+        body.Dock = DockStyle.Top;
+        body.AutoSize = true;
+        body.ColumnCount = 2;
+        body.RowCount = 0;
+        body.Padding = new Padding(0, 10, 0, 0);
+        body.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 130));
+        body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
 
-        var docs = AddButton(page, "打开使用文档", 180, 250, 140, delegate { OpenPath(Path.Combine(root, "docs", "安装与首次使用.md")); });
-        actionButtons.Add(docs);
+        outer.Controls.Add(titleLabel, 0, 0);
+        outer.Controls.Add(subtitleLabel, 0, 1);
+        outer.Controls.Add(body, 0, 2);
+        card.Controls.Add(outer);
+        card.Tag = body;
+        return card;
+    }
 
-        var hint = new Label();
-        hint.Left = 20; hint.Top = 300; hint.Width = 920; hint.Height = 120;
-        hint.Text = "用户案例：支持 GX Works3 导出的 IEC 61131-10 XML 或 ST 文本；不解析 .gx3。\r\n"
-            + "真机测试：field-tests.json，记录 pass/fail、期望/实际、证据路径。\r\n"
-            + "评测：L0 + L2 自动；L1/L3 需要 --results 注入。";
-        hint.ForeColor = Color.DimGray;
-        page.Controls.Add(hint);
+    private void AddField(TableLayoutPanel table, string label, Control control, ref int row)
+    {
+        table.RowCount = row + 1;
+        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        var l = new Label();
+        l.Text = label;
+        l.AutoSize = true;
+        l.ForeColor = Color.FromArgb(55, 65, 81);
+        l.Anchor = AnchorStyles.Left;
+        l.Margin = new Padding(0, 9, 10, 9);
+        control.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+        control.Margin = new Padding(0, 6, 0, 6);
+        table.Controls.Add(l, 0, row);
+        table.Controls.Add(control, 1, row);
+        row++;
+    }
 
-        return page;
+    private void AddWide(TableLayoutPanel table, Control control, ref int row)
+    {
+        table.RowCount = row + 1;
+        table.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        control.Dock = DockStyle.Top;
+        control.Margin = new Padding(0, 6, 0, 6);
+        table.Controls.Add(control, 0, row);
+        table.SetColumnSpan(control, 2);
+        row++;
+    }
+
+    private Panel FileRow(TextBox box, EventHandler browse)
+    {
+        var panel = new Panel();
+        panel.Height = 32;
+        panel.Dock = DockStyle.Top;
+        panel.Margin = new Padding(0);
+        box.Dock = DockStyle.Fill;
+        box.Margin = new Padding(0);
+        var button = SecondaryButton("浏览…", browse);
+        button.Dock = DockStyle.Right;
+        button.Width = 78;
+        button.Margin = new Padding(6, 0, 0, 0);
+        panel.Controls.Add(box);
+        panel.Controls.Add(button);
+        return panel;
+    }
+
+    private FlowLayoutPanel NewButtonRow()
+    {
+        var row = new FlowLayoutPanel();
+        row.AutoSize = true;
+        row.Dock = DockStyle.Top;
+        row.WrapContents = false;
+        row.Margin = new Padding(0, 4, 0, 0);
+        return row;
+    }
+
+    private Button PrimaryButton(string text, EventHandler onClick)
+    {
+        var b = new Button();
+        b.Text = text;
+        b.Width = 124;
+        b.Height = 34;
+        b.Margin = new Padding(0, 0, 10, 0);
+        b.FlatStyle = FlatStyle.Flat;
+        b.FlatAppearance.BorderSize = 0;
+        b.FlatAppearance.MouseOverBackColor = PrimaryDark;
+        b.FlatAppearance.MouseDownBackColor = PrimaryDark;
+        b.BackColor = Primary;
+        b.ForeColor = Color.White;
+        b.Font = new Font("Microsoft YaHei UI", 9.5F, FontStyle.Bold);
+        b.Cursor = Cursors.Hand;
+        b.Click += onClick;
+        return b;
+    }
+
+    private Button SecondaryButton(string text, EventHandler onClick)
+    {
+        var b = new Button();
+        b.Text = text;
+        b.Width = 112;
+        b.Height = 34;
+        b.Margin = new Padding(0, 0, 10, 0);
+        b.FlatStyle = FlatStyle.Flat;
+        b.FlatAppearance.BorderSize = 1;
+        b.FlatAppearance.BorderColor = Border;
+        b.FlatAppearance.MouseOverBackColor = Color.FromArgb(243, 244, 246);
+        b.FlatAppearance.MouseDownBackColor = Color.FromArgb(229, 231, 235);
+        b.BackColor = Color.White;
+        b.ForeColor = Color.FromArgb(55, 65, 81);
+        b.Font = new Font("Microsoft YaHei UI", 9.5F);
+        b.Cursor = Cursors.Hand;
+        b.Click += onClick;
+        return b;
+    }
+
+    private void ShowPage(int index)
+    {
+        for (int i = 0; i < pages.Count; i++)
+        {
+            pages[i].Visible = i == index;
+        }
+        for (int i = 0; i < navButtons.Count; i++)
+        {
+            bool active = i == index;
+            Button b = navButtons[i];
+            b.BackColor = active ? Color.FromArgb(232, 238, 255) : Color.Transparent;
+            b.ForeColor = active ? Primary : Color.FromArgb(55, 65, 81);
+            b.Font = new Font("Microsoft YaHei UI", 9.5F, active ? FontStyle.Bold : FontStyle.Regular);
+        }
     }
 
     private void FillProviders()
@@ -296,8 +720,7 @@ internal sealed class MainForm : Form
         Array.Sort(files, StringComparer.OrdinalIgnoreCase);
         foreach (string f in files)
         {
-            string name = Path.GetFileName(f);
-            specBox.Items.Add(new SpecItem(name, f));
+            specBox.Items.Add(new SpecItem(Path.GetFileName(f), f));
         }
         if (specBox.Items.Count > 0) specBox.SelectedIndex = 0;
     }
@@ -305,13 +728,22 @@ internal sealed class MainForm : Form
     private void ApplyMode()
     {
         bool isTemplate = templateMode.Checked;
-        specBox.Enabled = isTemplate;
-        outDirBox.Enabled = isTemplate;
-        requirementBox.Enabled = !isTemplate;
-        ioFileBox.Enabled = !isTemplate;
-        aiOutBox.Enabled = !isTemplate;
-        templateHint.ForeColor = isTemplate ? Color.DimGray : Color.LightGray;
-        aiHint.ForeColor = isTemplate ? Color.LightGray : Color.DimGray;
+        tempSet(templateCard, isTemplate);
+        tempSet(aiCard, !isTemplate);
+        if (templateCard != null) templateCard.Visible = isTemplate;
+        if (aiCard != null) aiCard.Visible = !isTemplate;
+    }
+
+    private void tempSet(Control card, bool enabled)
+    {
+        if (card == null) return;
+        foreach (Control c in card.Controls) SetEnabledRecursive(c, enabled);
+    }
+
+    private void SetEnabledRecursive(Control control, bool enabled)
+    {
+        control.Enabled = enabled;
+        foreach (Control child in control.Controls) SetEnabledRecursive(child, enabled);
     }
 
     private void SaveAiConfig()
@@ -434,6 +866,8 @@ internal sealed class MainForm : Form
         busy = true;
         SetButtonsEnabled(false);
         statusLabel.Text = "运行中：" + command;
+        statusLabel.BackColor = Color.FromArgb(254, 249, 195);
+        statusLabel.ForeColor = Color.FromArgb(146, 64, 14);
         AppendLog("\r\n> " + command + " " + args + "\r\n");
 
         Process p;
@@ -453,6 +887,8 @@ internal sealed class MainForm : Form
                     busy = false;
                     SetButtonsEnabled(true);
                     statusLabel.Text = code == 0 ? "完成" : ("失败（退出码 " + code + "）");
+                    statusLabel.BackColor = code == 0 ? Color.FromArgb(236, 253, 243) : Color.FromArgb(254, 242, 242);
+                    statusLabel.ForeColor = code == 0 ? Color.FromArgb(4, 120, 87) : Color.FromArgb(185, 28, 28);
                 }));
             };
             p.Start();
@@ -477,7 +913,6 @@ internal sealed class MainForm : Form
     private void SetButtonsEnabled(bool enabled)
     {
         foreach (Button b in actionButtons) b.Enabled = enabled;
-        tabs.Enabled = enabled;
     }
 
     private void AppendLog(string text)
@@ -488,32 +923,6 @@ internal sealed class MainForm : Form
             return;
         }
         logBox.AppendText(text);
-    }
-
-    private static void AddLabel(Control parent, string text, int left, int top)
-    {
-        var label = new Label();
-        label.Text = text;
-        label.Left = left; label.Top = top; label.Width = 100; label.Height = 22;
-        parent.Controls.Add(label);
-    }
-
-    private static TextBox AddTextBox(Control parent, int left, int top, int width)
-    {
-        var box = new TextBox();
-        box.Left = left; box.Top = top; box.Width = width;
-        parent.Controls.Add(box);
-        return box;
-    }
-
-    private Button AddButton(Control parent, string text, int left, int top, int width, EventHandler onClick)
-    {
-        var button = new Button();
-        button.Text = text;
-        button.Left = left; button.Top = top; button.Width = width; button.Height = 30;
-        button.Click += onClick;
-        parent.Controls.Add(button);
-        return button;
     }
 
     private void BrowseFile(TextBox target, string filter)
@@ -554,5 +963,46 @@ internal sealed class MainForm : Form
         public readonly string Path;
         public SpecItem(string name, string path) { Name = name; Path = path; }
         public override string ToString() { return Name; }
+    }
+}
+
+internal sealed class CardPanel : Panel
+{
+    public int Radius = 10;
+    public Color BorderColor = Color.FromArgb(229, 231, 235);
+
+    public CardPanel()
+    {
+        SetStyle(ControlStyles.SupportsTransparentBackColor, true);
+        SetStyle(ControlStyles.OptimizedDoubleBuffer, true);
+        SetStyle(ControlStyles.AllPaintingInWmPaint, true);
+        SetStyle(ControlStyles.UserPaint, true);
+        BackColor = Color.Transparent;
+        DoubleBuffered = true;
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+        var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+        using (var path = RoundRect(rect, Radius))
+        using (var brush = new SolidBrush(BackColor == Color.Transparent ? Color.White : BackColor))
+        using (var pen = new Pen(BorderColor))
+        {
+            e.Graphics.FillPath(brush, path);
+            e.Graphics.DrawPath(pen, path);
+        }
+    }
+
+    private static GraphicsPath RoundRect(Rectangle rect, int radius)
+    {
+        int d = radius * 2;
+        var path = new GraphicsPath();
+        path.AddArc(rect.X, rect.Y, d, d, 180, 90);
+        path.AddArc(rect.Right - d, rect.Y, d, d, 270, 90);
+        path.AddArc(rect.Right - d, rect.Bottom - d, d, d, 0, 90);
+        path.AddArc(rect.X, rect.Bottom - d, d, d, 90, 90);
+        path.CloseFigure();
+        return path;
     }
 }

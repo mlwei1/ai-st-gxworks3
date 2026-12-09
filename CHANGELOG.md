@@ -11,6 +11,7 @@
   - 创建桌面与开始菜单快捷方式；
   - 安装后自动跑一次 CLI 冒烟测试。
 - `AI-ST-GXWorks3.exe` 图形界面（C# WinForms）：AI 配置 / 模板生成 / AI 生成 / 检查 / 案例 / 评测 / 日志；
+  - 界面重做：左侧导航 + 卡片式布局 + 深色日志区 + 最大化启动；1280×800 下不裁切。
   `launcher.cmd` 作为命令行入口；
   - GUI 通过 `ai setup --api-key-stdin` 传 key，不出现在命令行参数/日志。
   以及 `ai-setup.cmd` / `ai-test.cmd` / `ai-status.cmd`。
