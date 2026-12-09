@@ -1,5 +1,23 @@
 # CHANGELOG
 
+## 0.8.7（2026-11-15）——IO 表改成表格 + CSV 模板
+
+### 变更
+
+- GUI「IO 表」页从纯文本框改为 `DataGridView` 表格：
+  - 列：地址 / 名称 / 类型 / 说明，可直接逐行编辑、增加、删除；
+  - 「下载模板」导出 `io_table_template.csv`，用 Excel/WPS 编辑后再「导入文件」；
+  - 「保存 CSV」导出当前表；「加载示例」恢复示例；「清空」清空。
+- 新增 `examples/io_table_template.csv`（UTF-8 BOM，Excel 可直接打开）。
+- AI 生成时把当前表格转成 CSV，写入 `out/io_table.csv` 后传给模型。
+- 文档更新：`docs/IO表输入.md`、安装指南、README。
+
+### 验证
+
+- 测试 333/333 通过；
+- GUI 在 release 包中启动正常，IO 表页可显示/编辑示例行；
+- CSV 模板可下载并再次导入。
+
 ## 0.8.6（2026-11-15）——只交付 XML + 用户 IO 表
 
 ### 变更

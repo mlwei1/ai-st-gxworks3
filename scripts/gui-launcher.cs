@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿using System;
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -53,7 +53,7 @@ internal sealed class MainForm : Form
     private TextBox requirementBox;
     private TextBox aiOutBox;
     private CheckBox useIoCheck;
-    private TextBox ioEditorBox;
+    private DataGridView ioGrid;
     private Panel templateCard;
     private Panel aiCard;
 
@@ -232,7 +232,7 @@ internal sealed class MainForm : Form
         var version = new Label();
         version.Dock = DockStyle.Bottom;
         version.Height = 28;
-        version.Text = "v0.8.5 · 本地运行";
+        version.Text = "v0.8.7 · 本地运行";
         version.ForeColor = Color.FromArgb(156, 163, 175);
         version.Font = new Font("Microsoft YaHei UI", 8.5F);
         version.TextAlign = ContentAlignment.MiddleLeft;
@@ -457,34 +457,55 @@ internal sealed class MainForm : Form
         var page = NewPage();
         var flow = NewPageFlow();
 
-        var card = NewCard("IO 表", "复制并修改示例；列格式：地址  名称  类型  说明。支持 TXT / CSV 导入。");
+        var card = NewCard("IO 表", "像 Excel 一样逐行填写；也可下载模板，改完后导入。AI 生成会使用勾选的 IO 表。");
         var body = (TableLayoutPanel)card.Tag;
         int row = 0;
 
-        ioEditorBox = new TextBox();
-        ioEditorBox.Multiline = true;
-        ioEditorBox.Height = 330;
-        ioEditorBox.ScrollBars = ScrollBars.Vertical;
-        ioEditorBox.WordWrap = true;
-        ioEditorBox.Font = new Font("Consolas", 9.5F);
-        ioEditorBox.BackColor = Color.FromArgb(252, 252, 253);
-        AddWide(body, ioEditorBox, ref row);
+        ioGrid = new DataGridView();
+        ioGrid.Height = 300;
+        ioGrid.BackgroundColor = Color.White;
+        ioGrid.BorderStyle = BorderStyle.FixedSingle;
+        ioGrid.GridColor = Border;
+        ioGrid.RowHeadersVisible = false;
+        ioGrid.AllowUserToAddRows = true;
+        ioGrid.AllowUserToDeleteRows = true;
+        ioGrid.MultiSelect = false;
+        ioGrid.SelectionMode = DataGridViewSelectionMode.CellSelect;
+        ioGrid.EditMode = DataGridViewEditMode.EditOnEnter;
+        ioGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+        ioGrid.ColumnHeadersHeight = 32;
+        ioGrid.RowTemplate.Height = 28;
+        ioGrid.EnableHeadersVisualStyles = false;
+        ioGrid.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(243, 244, 246);
+        ioGrid.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(55, 65, 81);
+        ioGrid.ColumnHeadersDefaultCellStyle.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold);
+        ioGrid.DefaultCellStyle.Font = new Font("Microsoft YaHei UI", 9F);
+        ioGrid.DefaultCellStyle.SelectionBackColor = Color.FromArgb(232, 238, 255);
+        ioGrid.DefaultCellStyle.SelectionForeColor = Color.FromArgb(31, 41, 55);
+        ioGrid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(250, 251, 253);
+        AddGridColumn("device", "地址", 12);
+        AddGridColumn("name", "名称", 20);
+        AddGridColumn("type", "类型", 12);
+        AddGridColumn("comment", "说明", 56);
+        AddWide(body, ioGrid, ref row);
 
         var buttons = NewButtonRow();
         var load = SecondaryButton("加载示例", delegate { LoadIoExample(); });
-        var import = SecondaryButton("从文件导入", delegate { ImportIo(); });
-        var save = SecondaryButton("保存到文件", delegate { SaveIo(); });
-        var clear = SecondaryButton("清空", delegate { ioEditorBox.Clear(); });
+        var import = SecondaryButton("导入文件", delegate { ImportIo(); });
+        var template = PrimaryButton("下载模板", delegate { DownloadIoTemplate(); });
+        var save = SecondaryButton("保存 CSV", delegate { SaveIo(); });
+        var clear = SecondaryButton("清空", delegate { ioGrid.Rows.Clear(); });
         buttons.Controls.Add(load);
         buttons.Controls.Add(import);
+        buttons.Controls.Add(template);
         buttons.Controls.Add(save);
         buttons.Controls.Add(clear);
         AddWide(body, buttons, ref row);
 
         var help = new Label();
-        help.Text = "X/Y 是八进制（X0~X7、X10…），D/M 是十进制；类型写 BOOL/INT/REAL/TIME。" + Environment.NewLine
-            + "示例地址：X0 启动，X1 停止，X2 故障；Y0 输出。" + Environment.NewLine
-            + "生成 AI 程序时，勾选“使用 IO 表”即可把本页内容交给模型。";
+        help.Text = "列：地址 / 名称 / 类型 / 说明；X/Y 是八进制（X0~X7、X10…），D/M 是十进制。" + Environment.NewLine
+            + "模板可直接用 Excel 打开编辑，保存为 CSV 后点“导入文件”。" + Environment.NewLine
+            + "生成 AI 程序时勾选“使用 IO 表”即可。";
         help.AutoSize = true;
         help.ForeColor = Muted;
         AddWide(body, help, ref row);
@@ -494,37 +515,137 @@ internal sealed class MainForm : Form
         return page;
     }
 
+    private void AddGridColumn(string name, string header, int weight)
+    {
+        var column = new DataGridViewTextBoxColumn();
+        column.Name = name;
+        column.HeaderText = header;
+        column.FillWeight = weight;
+        column.SortMode = DataGridViewColumnSortMode.NotSortable;
+        ioGrid.Columns.Add(column);
+    }
+
     private void LoadIoExample()
     {
-        string path = Path.Combine(root, "examples", "io_table.txt");
+        string path = Path.Combine(root, "examples", "io_table_template.csv");
+        if (!File.Exists(path)) path = Path.Combine(root, "examples", "io_table.txt");
         try
         {
-            if (File.Exists(path))
-            {
-                ioEditorBox.Text = File.ReadAllText(path, Encoding.UTF8);
-                return;
-            }
+            string text = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : BuiltInIoCsv();
+            FillIoGrid(text);
         }
-        catch { }
-        ioEditorBox.Text = string.Join(Environment.NewLine, new string[] {
-            "# 地址   名称         类型    说明",
-            "X0       bStart       BOOL    启动按钮",
-            "X1       bStop        BOOL    停止按钮",
-            "X2       bFault       BOOL    故障信号",
-            "Y0       bMotor       BOOL    电机输出",
-            ""
-        });
+        catch
+        {
+            FillIoGrid(BuiltInIoCsv());
+        }
+    }
+
+    private static string BuiltInIoCsv()
+    {
+        return "地址,名称,类型,说明\r\n"
+            + "X0,bStart,BOOL,启动按钮（常开）\r\n"
+            + "X1,bStop,BOOL,停止按钮（常开）\r\n"
+            + "X2,bFault,BOOL,故障信号\r\n"
+            + "Y0,bMotor,BOOL,电机接触器输出\r\n"
+            + "D100,nSpeedSet,INT,速度设定值\r\n";
+    }
+
+    private void FillIoGrid(string text)
+    {
+        ioGrid.Rows.Clear();
+        string[] lines = text.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n');
+        foreach (string raw in lines)
+        {
+            string line = raw.Trim();
+            if (line.Length == 0) continue;
+            if (line.StartsWith("#")) continue;
+            string[] cells = SplitIoLine(line);
+            if (cells.Length < 2) continue;
+            string device = Cell(cells, 0);
+            string name = Cell(cells, 1);
+            if (device == "地址" || device.Equals("device", StringComparison.OrdinalIgnoreCase)) continue;
+            if (device.Length == 0 || name.Length == 0) continue;
+            string type = Cell(cells, 2);
+            if (type.Length == 0) type = "BOOL";
+            string comment = Cell(cells, 3);
+            if (cells.Length > 4)
+            {
+                for (int i = 4; i < cells.Length; i++) comment += " " + Cell(cells, i);
+            }
+            ioGrid.Rows.Add(device, name, type, comment.Trim());
+        }
+        if (ioGrid.Rows.Count == 0) ioGrid.Rows.Add("X0", "bStart", "BOOL", "启动按钮");
+    }
+
+    private static string[] SplitIoLine(string line)
+    {
+        string[] cells;
+        if (line.IndexOf(',') >= 0) cells = line.Split(',');
+        else cells = line.Split(new char[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+        for (int i = 0; i < cells.Length; i++) cells[i] = cells[i].Trim().Trim('"');
+        return cells;
+    }
+
+    private static string Cell(string[] cells, int index)
+    {
+        return index < cells.Length ? cells[index].Trim() : "";
+    }
+
+    private string BuildIoCsv()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("地址,名称,类型,说明");
+        foreach (DataGridViewRow row in ioGrid.Rows)
+        {
+            if (row.IsNewRow) continue;
+            string device = Value(row, 0);
+            string name = Value(row, 1);
+            string type = Value(row, 2);
+            string comment = Value(row, 3);
+            if (device.Length == 0 && name.Length == 0) continue;
+            sb.AppendLine(string.Join(",", new string[] {
+                CsvEscape(device), CsvEscape(name), CsvEscape(type.Length == 0 ? "BOOL" : type), CsvEscape(comment)
+            }));
+        }
+        return sb.ToString();
+    }
+
+    private int IoRowCount()
+    {
+        int count = 0;
+        foreach (DataGridViewRow row in ioGrid.Rows)
+        {
+            if (row.IsNewRow) continue;
+            if (Value(row, 0).Length > 0 || Value(row, 1).Length > 0) count++;
+        }
+        return count;
+    }
+
+    private static string Value(DataGridViewRow row, int index)
+    {
+        object v = row.Cells[index].Value;
+        return v == null ? "" : v.ToString().Trim();
+    }
+
+    private static string CsvEscape(string value)
+    {
+        if (value.IndexOf(',') >= 0 || value.IndexOf('"') >= 0 || value.IndexOf('\n') >= 0)
+        {
+            return "\"" + value.Replace("\"", "\"\"") + "\"";
+        }
+        return value;
     }
 
     private void ImportIo()
     {
         using (var dialog = new OpenFileDialog())
         {
-            dialog.Filter = "IO 表|*.txt;*.csv|所有文件|*.*";
+            dialog.Filter = "IO 表|*.csv;*.txt|所有文件|*.*";
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             try
             {
-                ioEditorBox.Text = File.ReadAllText(dialog.FileName, Encoding.UTF8);
+                FillIoGrid(File.ReadAllText(dialog.FileName, Encoding.UTF8));
+                statusLabel.Text = "IO 表已导入";
             }
             catch (Exception ex)
             {
@@ -537,17 +658,38 @@ internal sealed class MainForm : Form
     {
         using (var dialog = new SaveFileDialog())
         {
-            dialog.Filter = "IO 表|*.txt;*.csv";
-            dialog.FileName = "io_table.txt";
+            dialog.Filter = "CSV|*.csv|文本|*.txt";
+            dialog.FileName = "io_table.csv";
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             try
             {
-                File.WriteAllText(dialog.FileName, ioEditorBox.Text, new UTF8Encoding(false));
+                File.WriteAllText(dialog.FileName, BuildIoCsv(), new UTF8Encoding(true));
                 statusLabel.Text = "IO 表已保存";
             }
             catch (Exception ex)
             {
                 MessageBox.Show(this, ex.Message, "保存失败");
+            }
+        }
+    }
+
+    private void DownloadIoTemplate()
+    {
+        using (var dialog = new SaveFileDialog())
+        {
+            dialog.Filter = "CSV|*.csv";
+            dialog.FileName = "io_table_template.csv";
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            try
+            {
+                string path = Path.Combine(root, "examples", "io_table_template.csv");
+                string text = File.Exists(path) ? File.ReadAllText(path, Encoding.UTF8) : BuiltInIoCsv();
+                File.WriteAllText(dialog.FileName, text, new UTF8Encoding(true));
+                statusLabel.Text = "IO 模板已下载";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "下载失败");
             }
         }
     }
@@ -892,16 +1034,16 @@ internal sealed class MainForm : Form
         string args = Quote(req) + " -o " + Quote(outXml);
         if (useIoCheck.Checked)
         {
-            string ioText = ioEditorBox.Text.Trim();
-            if (ioText.Length == 0)
+            if (IoRowCount() == 0)
             {
-                MessageBox.Show(this, "已勾选“使用 IO 表”，但 IO 表为空。请在「IO 表」页编辑或取消勾选。");
+                MessageBox.Show(this, "已勾选“使用 IO 表”，但表里没有有效行。请在「IO 表」页填写，或取消勾选。");
                 return;
             }
+            string ioText = BuildIoCsv();
             string ioDir = Absolute("out");
             Directory.CreateDirectory(ioDir);
-            string ioPath = Path.Combine(ioDir, "io_table.txt");
-            File.WriteAllText(ioPath, ioEditorBox.Text, Encoding.UTF8);
+            string ioPath = Path.Combine(ioDir, "io_table.csv");
+            File.WriteAllText(ioPath, ioText, new UTF8Encoding(false));
             args += " --io " + Quote(ioPath);
         }
         RunCli("generate", args, null);

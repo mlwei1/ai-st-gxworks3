@@ -50,4 +50,7 @@ test('IO 表：示例与说明文档存在、可读', async () => {
   const doc = await readFile(resolve('docs/IO表输入.md'), 'utf8');
   assert.match(doc, /IO 表/);
   assert.match(doc, /八进制/);
+  const template = await readFile(resolve('examples/io_table_template.csv'), 'utf8');
+  assert.match(template, /地址,名称,类型,说明/);
+  assert.match(template, /X0,bStart,BOOL/);
 });

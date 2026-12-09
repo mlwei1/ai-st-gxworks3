@@ -6,7 +6,7 @@ AI 驱动的三菱 PLC **GX Works3 ST** 代码生成、校验与编程习惯沉�
 变成可直接导入 GX Works3 的 **ST 源码 + IEC 61131-10 XML**，导入前先做语法与三菱方言静态检查，
 导入后由 GX Works3 `全部转换` 验证。
 
-- 当前版本：**v0.8.6**
+- 当前版本：**v0.8.7**
 - 测试：**333/333 通过**
 - 零运行时依赖（Node 22 原生 TypeScript 类型剥离 + `node:test`）
 
@@ -15,7 +15,7 @@ AI 驱动的三菱 PLC **GX Works3 ST** 代码生成、校验与编程习惯沉�
 
 **仓库**：[GitHub（主）](https://github.com/mlwei1/ai-st-gxworks3) · [Gitee 镜像](https://gitee.com/mlwei1/ai-st-gxworks3)
 
-![version](https://img.shields.io/badge/version-0.8.6-2563eb)
+![version](https://img.shields.io/badge/version-0.8.7-2563eb)
 ![tests](https://img.shields.io/badge/tests-333%2F333-059669)
 ![license](https://img.shields.io/badge/license-MIT-7c3aed)
 ![platform](https://img.shields.io/badge/platform-FX5U%20%2F%20GX%20Works3-0891b2)
@@ -127,17 +127,14 @@ node --experimental-strip-types --no-warnings src/cli.ts ai test
 
 ### 可选：编辑 IO 表
 
-AI 自然语言生成需要用户自己的 IO 表。GUI 左侧「IO 表」页已加载
-[examples/io_table.txt](examples/io_table.txt) 示例：
+AI 自然语言生成需要用户自己的 IO 表。GUI 左侧「IO 表」页是表格编辑器：
 
-```text
-X0  bStart  BOOL  启动按钮
-X1  bStop   BOOL  停止按钮
-Y0  bMotor  BOOL  电机输出
-```
+- 直接逐行编辑「地址 / 名称 / 类型 / 说明」；
+- 点「下载模板」保存 CSV，用 Excel/WPS 改完再「导入文件」；
+- 勾选「使用 IO 表」后生成。
 
-修改后勾选「使用 IO 表」再生成。格式与地址规则见
-[docs/IO表输入.md](docs/IO表输入.md)。
+示例模板：[examples/io_table_template.csv](examples/io_table_template.csv)。
+格式与地址规则见 [docs/IO表输入.md](docs/IO表输入.md)。
 
 然后在 GX Works3：
 

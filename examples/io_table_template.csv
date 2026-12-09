@@ -1,0 +1,11 @@
+﻿地址,名称,类型,说明
+X0,bStart,BOOL,启动按钮（常开）
+X1,bStop,BOOL,停止按钮（常开）
+X2,bFault,BOOL,故障信号
+X3,bReset,BOOL,故障复位按钮
+Y0,bMotor,BOOL,电机接触器输出
+Y1,bAlarmLamp,BOOL,报警指示灯
+D100,nSpeedSet,INT,速度设定值
+D110,nLevel,INT,液位值
+M0,bHmiStart,BOOL,触摸屏：启动
+M1,bHmiStop,BOOL,触摸屏：停止
