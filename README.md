@@ -6,8 +6,8 @@ AI 驱动的三菱 PLC **GX Works3 ST** 代码生成、校验与编程习惯沉�
 变成可直接导入 GX Works3 的 **ST 源码 + IEC 61131-10 XML**，导入前先做语法与三菱方言静态检查，
 导入后由 GX Works3 `全部转换` 验证。
 
-- 当前版本：**v0.8.3**
-- 测试：**321/321 通过**
+- 当前版本：**v0.8.4**
+- 测试：**327/327 通过**
 - 零运行时依赖（Node 22 原生 TypeScript 类型剥离 + `node:test`）
 
 > 说明：仿真不作为主线。PLC 程序的价值在**连设备后监视**，本项目暂停了 GX Simulator3 自动化投入，
@@ -15,8 +15,8 @@ AI 驱动的三菱 PLC **GX Works3 ST** 代码生成、校验与编程习惯沉�
 
 **仓库**：[GitHub（主）](https://github.com/mlwei1/ai-st-gxworks3) · [Gitee 镜像](https://gitee.com/mlwei1/ai-st-gxworks3)
 
-![version](https://img.shields.io/badge/version-0.8.3-2563eb)
-![tests](https://img.shields.io/badge/tests-321%2F321-059669)
+![version](https://img.shields.io/badge/version-0.8.4-2563eb)
+![tests](https://img.shields.io/badge/tests-327%2F327-059669)
 ![license](https://img.shields.io/badge/license-MIT-7c3aed)
 ![platform](https://img.shields.io/badge/platform-FX5U%20%2F%20GX%20Works3-0891b2)
 
@@ -90,6 +90,21 @@ node --experimental-strip-types --no-warnings src/cli.ts gen specs/robot_transfe
 node --experimental-strip-types --no-warnings src/cli.ts style check-spec \
   specs/robot_transfer_steps_v2.json --style profiles/industrial/robot_transfer_habits.json
 ```
+
+### 可选：接入 AI 模型
+
+模板生成不需要 AI。只有 `generate` / `gen --llm` 需要模型：
+
+```bash
+# DeepSeek 示例；也支持 openai/anthropic/qwen/moonshot/ollama/custom
+node --experimental-strip-types --no-warnings src/cli.ts ai setup \
+  --provider deepseek --api-key sk-你的key
+
+node --experimental-strip-types --no-warnings src/cli.ts ai test
+```
+
+配置保存在本机用户目录（`ai setup --project` 可写项目配置），key 只显示掩码。
+详见 [docs/AI模型配置.md](docs/AI模型配置.md)。
 
 然后在 GX Works3：
 
@@ -175,7 +190,7 @@ GX Works3 虽不能读工程文件，但支持导入 IEC 61131-10 XML：程序�
 | 交付/MCP | `deliver` 报告+追溯+SHA256；`mcp` 6 个工具（含 `spec_eval`） |
 | 评测/指标 | `eval`：L0+语义+L2 静态安全；CPR/BPR/MRO 可注入；FTR 仅在 L1+L3 齐全时计算 |
 | 用户案例回收 | `case analyze`：GX 导出的 XML/ST → 静态检查 + baseline 差异 + 习惯候选 + 真机记录归档 |
-| LLM 兜底 | `--llm`，支持 GX 编译错误回灌重生成 |
+| LLM 兜底 | `--llm`，支持 GX 编译错误回灌重生成；`ai setup` 接 OpenAI/Anthropic/DeepSeek/Qwen/Ollama |
 
 ---
 
@@ -194,8 +209,9 @@ node --experimental-strip-types --no-warnings src/cli.ts <命令> [参数]
 | `check <file.st...>` | ST 语法 + 三菱方言检查 |
 | `build-xml <file.st> [-o outdir]` | 纯 ST → IEC XML |
 | `build-text <file.st> [-o outdir]` | ST → 可粘贴文本 + 标签 CSV（备选通道） |
-| `generate "<需求>" [--io io.txt] [--style p.json]` | AI 生成 ST（需 LLM 环境变量） |
+| `generate "<需求>" [--io io.txt] [--style p.json]` | AI 生成 ST（先 `ai setup` 配置模型） |
 | `generate ... --llm --compiler-errors errors.json` | 带 GX 编译错误重新生成 |
+| `ai setup|status|test|path|clear` | 配置 AI 模型：provider、端点、模型、API Key（本地保存/掩码显示） |
 | `deliver <spec.json> [-o outdir]` | 交付包（报告/追溯/SHA256） |
 | `eval [spec...] [--bench]` | 评测 L0 + 语义 + L2 静态安全；输出 `eval.json` / `eval.md`（L1/L3 可注入） |
 | `case analyze <input>` | 回收用户 ST/IEC XML 案例；输出静态分析、baseline 差异、习惯候选、真机证据包 |
@@ -274,7 +290,7 @@ profiles/           编程习惯档案（个人/公司/项目 + 提问清单 + �
 cases/              用户案例库（运行时生成；含输入/证据/SHA256）
 templates/          FX5U_ST_Template.gx3（纯 ST 模板工程）
 docs/               设计文档、导入指南、RAG、证据
-test/               node:test（321 用例）
+test/               node:test（327 用例）
 tools/              demo 与维护脚本
 ```
 
@@ -286,7 +302,7 @@ tools/              demo 与维护脚本
 
 | 项 | 结果 |
 |---|---|
-| 单元/集成测试 | **321/321 通过**（`npm test`） |
+| 单元/集成测试 | **327/327 通过**（`npm test`） |
 | 语义完整性 | 全局/局部重名、`A AND NOT A` 恒假条件、模板参数类型、未绑定软元件均有检查与回归 |
 | 评测入口 | `eval --bench`：8/8 L0 + 8/8 L2 通过；CPR/BPR/MRO 无数据时明确 `not-measured`；FTR 仅在有 L1+L3 时计算 |
 | GX Works3 XML 导入 + 全部转换 | 标准模板、工业 v2、FB、中文标签、自动停止序列均 `Error:0`（证据见 `docs/evidence/M4/`） |
@@ -326,6 +342,7 @@ tools/              demo 与维护脚本
 - 交付/MCP：[docs/M3-交付与MCP.md](docs/M3-交付与MCP.md)
 - 评测与指标：[docs/评测与指标.md](docs/评测与指标.md)
 - 用户案例回收：[docs/用户案例回收与分析.md](docs/用户案例回收与分析.md)
+- AI 模型配置：[docs/AI模型配置.md](docs/AI模型配置.md)
 - 变更记录：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -333,7 +350,7 @@ tools/              demo 与维护脚本
 ## 开发
 
 ```bash
-npm test                 # 321 个测试
+npm test                 # 327 个测试
 npm start -- gen specs/motor_start_stop.json -o ./out
 ```
 

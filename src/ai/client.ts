@@ -1,22 +1,17 @@
 /**
- * LLM 客户端 —— 通过 Anthropic 兼容接口调用模型。
+ * LLM 客户端 —— 支持 Anthropic Messages 与 OpenAI 兼容接口。
  *
- * 优先读取环境变量（ANTHROPIC_BASE_URL / ANTHROPIC_AUTH_TOKEN / ANTHROPIC_MODEL），
- * 这与 MCode 运行时保持一致，因此无需额外配置即可工作。
+ * 配置由 `src/ai/config.ts` 统一解析：
+ *   ai setup 写本地配置 > 项目配置 > 用户配置；环境变量可临时覆盖。
+ * 模型调用本身保持零依赖（Node 原生 fetch）。
  */
 
 import { buildSystemPrompt, buildUserPrompt } from './prompt.ts';
 import { styleToPromptSection } from '../style/prompt.ts';
 import type { StyleProfile } from '../style/index.ts';
+import { requireAIConfig, type LLMConfig } from './config.ts';
 
-export interface LLMConfig {
-  baseUrl: string;
-  apiKey: string;
-  model: string;
-  maxTokens?: number;
-  temperature?: number;
-  timeoutMs?: number;
-}
+export type { LLMConfig } from './config.ts';
 
 export interface GenerateOptions {
   /** 控制需求描述。 */
@@ -33,44 +28,61 @@ export interface GenerateOptions {
   maxAttempts?: number;
 }
 
-/** 从环境变量读取配置。 */
-export function loadLLMConfig(): LLMConfig {
-  const baseUrl = (process.env.ANTHROPIC_BASE_URL ?? '').replace(/\/+$/, '');
-  const apiKey = process.env.ANTHROPIC_AUTH_TOKEN ?? process.env.ANTHROPIC_API_KEY ?? '';
-  const model = process.env.ANTHROPIC_MODEL ?? 'MiniMax-M3';
-  if (!baseUrl || !apiKey) {
-    throw new Error(
-      '未配置 LLM 凭据。请设置环境变量 ANTHROPIC_BASE_URL 与 ANTHROPIC_AUTH_TOKEN。',
-    );
-  }
-  return { baseUrl, apiKey, model, maxTokens: 16000, temperature: 0.2, timeoutMs: 600000 };
+/** 从统一配置读取；失败时给出 ai setup 指引。 */
+export async function loadLLMConfig(): Promise<LLMConfig> {
+  return requireAIConfig();
 }
 
-/** 调用 LLM，返回文本。 */
+function endpoint(baseUrl: string, path: string): string {
+  const base = baseUrl.replace(/\/+$/, '');
+  return /\/v1$/.test(base) ? `${base}${path}` : `${base}/v1${path}`;
+}
+
+/** 调用 LLM，返回文本；支持 Anthropic Messages 与 OpenAI Chat Completions。 */
 export async function callLLM(
   config: LLMConfig,
   system: string,
   user: string,
+  options: { maxTokens?: number } = {},
 ): Promise<string> {
-  const url = `${config.baseUrl}/v1/messages`;
+  const anthropic = config.protocol === 'anthropic';
+  const url = anthropic ? endpoint(config.baseUrl, '/messages') : endpoint(config.baseUrl, '/chat/completions');
+  const maxTokens = options.maxTokens ?? config.maxTokens ?? 16000;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), config.timeoutMs ?? 600000);
 
   try {
     const res = await fetch(url, {
       method: 'POST',
-      headers: {
-        'x-api-key': config.apiKey,
-        'anthropic-version': '2023-06-01',
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        max_tokens: config.maxTokens ?? 16000,
-        temperature: config.temperature ?? 0.2,
-        system,
-        messages: [{ role: 'user', content: user }],
-      }),
+      headers: anthropic
+        ? {
+            'x-api-key': config.apiKey,
+            'anthropic-version': '2023-06-01',
+            'content-type': 'application/json',
+          }
+        : {
+            ...(config.apiKey ? { authorization: `Bearer ${config.apiKey}` } : {}),
+            'content-type': 'application/json',
+          },
+      body: JSON.stringify(
+        anthropic
+          ? {
+              model: config.model,
+              max_tokens: maxTokens,
+              temperature: config.temperature ?? 0.2,
+              system,
+              messages: [{ role: 'user', content: user }],
+            }
+          : {
+              model: config.model,
+              max_tokens: maxTokens,
+              temperature: config.temperature ?? 0.2,
+              messages: [
+                { role: 'system', content: system },
+                { role: 'user', content: user },
+              ],
+            },
+      ),
       signal: controller.signal,
     });
 
@@ -87,12 +99,15 @@ export async function callLLM(
 
     const data = (await res.json()) as {
       content?: { type: string; text?: string }[];
+      choices?: { message?: { content?: string } }[];
     };
-    const text = (data.content ?? [])
-      .filter((c) => c.type === 'text')
-      .map((c) => c.text ?? '')
-      .join('')
-      .trim();
+    const text = anthropic
+      ? (data.content ?? [])
+          .filter((c) => c.type === 'text')
+          .map((c) => c.text ?? '')
+          .join('')
+          .trim()
+      : (data.choices?.[0]?.message?.content ?? '').trim();
     if (!text) throw new Error('LLM 返回内容为空');
     return text;
   } catch (e) {
@@ -103,6 +118,15 @@ export async function callLLM(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/** 连通性测试：发一条极短请求，返回耗时与回复。 */
+export async function pingLLM(config: LLMConfig): Promise<{ latencyMs: number; reply: string }> {
+  const start = Date.now();
+  const reply = await callLLM(config, 'You are a connectivity test.', 'Reply with exactly: OK', {
+    maxTokens: 8,
+  });
+  return { latencyMs: Date.now() - start, reply };
 }
 
 /** 从可能带 markdown 包裹的文本中提取 JSON。 */
@@ -128,8 +152,9 @@ export function extractJson(text: string): string {
  */
 export async function generateST(
   options: GenerateOptions,
-  config: LLMConfig = loadLLMConfig(),
+  config?: LLMConfig,
 ): Promise<{ json: unknown; raw: string; attempts: number }> {
+  const llmConfig = config ?? (await loadLLMConfig());
   const maxAttempts = options.maxAttempts ?? 3;
   const styleSection = options.style ? styleToPromptSection(options.style) : '';
   const system = buildSystemPrompt(options.target ?? 'FX5U', styleSection || undefined);
@@ -144,7 +169,7 @@ export async function generateST(
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     let raw: string;
     try {
-      raw = await callLLM(config, system, user);
+      raw = await callLLM(llmConfig, system, user);
     } catch (e) {
       lastError = e instanceof Error ? e : new Error(String(e));
       const retryable =

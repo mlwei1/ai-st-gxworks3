@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 0.8.4（2026-11-15）——最终用户 AI 模型配置
+
+### 新增
+
+- `ai` CLI：`setup / status / test / path / clear`。
+  - provider 预设：anthropic / openai / deepseek / qwen / moonshot / ollama / custom；
+  - `--api-key` 写入本地配置；`--api-key-env` 只保存环境变量名；
+  - `--project` 写项目配置；默认写用户目录；
+  - `ai status` 只显示 key 掩码；`ai test` 发最短请求验证连通；
+  - 配置文件尝试 chmod 600，`.ai-st-gxworks3/`、`config/ai.json`、`.env` 已加入 `.gitignore`。
+- LLM 客户端支持双协议：Anthropic Messages 与 OpenAI Chat Completions。
+  - OpenAI 兼容：OpenAI / DeepSeek / Qwen / Moonshot / Ollama / 自建端点；
+  - 环境变量仍兼容 `ANTHROPIC_*` / `OPENAI_*`，且只覆盖设置了的字段。
+- `generate` 与 `gen --llm` 自动读取配置；未配置时给出可操作的 `ai setup` 命令。
+- `docs/AI模型配置.md`：配置优先级、provider、key 安全、常见问题。
+
+### 验证
+
+- 测试 327/327 通过（新增 `test/ai-config.test.ts` 6 个用例）；
+- 覆盖：文件/环境优先级、key 掩码、本地模型免 key、双协议请求格式、CLI setup 不触网。
+
 ## 0.8.3（2026-11-15）——用户案例回收与分析
 
 ### 新增

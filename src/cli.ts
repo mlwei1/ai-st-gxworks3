@@ -48,7 +48,20 @@ import {
   validateScenario,
 } from './sim/index.ts';
 import { convertAIGenerated, type AIGeneratedProject } from './ai/convert.ts';
-import { generateST, loadLLMConfig } from './ai/client.ts';
+import { generateST, loadLLMConfig, pingLLM } from './ai/client.ts';
+import {
+  aiConfigPaths,
+  configFromProvider,
+  deleteAIConfig,
+  formatMissingConfig,
+  maskApiKey,
+  materializeAIConfig,
+  PROVIDER_PRESETS,
+  requireAIConfig,
+  resolveAIConfig,
+  saveAIConfig,
+  type AIConfigFile,
+} from './ai/config.ts';
 import { buildSystemPrompt } from './ai/prompt.ts';
 import { loadStyleFile, resolveStyleDirectory, resolveStyleFiles } from './style/index.ts';
 import type { StyleProfile } from './style/index.ts';
@@ -1026,7 +1039,7 @@ async function cmdGenerate(args: Args): Promise<number> {
         target: (args.target as 'FX5U' | 'iQ-R') ?? 'FX5U',
         style: aiStyle,
       },
-      loadLLMConfig(),
+      await loadLLMConfig(),
     );
   } catch (e) {
     console.error(`✖ ${e instanceof Error ? e.message : String(e)}`);
@@ -1095,6 +1108,221 @@ async function cmdGenerate(args: Args): Promise<number> {
   console.log('  4) 转换 → 全部转换');
 
   return errors > 0 ? 1 : 0;
+}
+
+/* ------------------------------------------------------------------ */
+/* AI 模型配置                                                         */
+/* ------------------------------------------------------------------ */
+
+function aiSourceLabel(source: string): string {
+  return (
+    {
+      env: '环境变量',
+      project: '项目配置',
+      'project-legacy': '项目配置（config/ai.json）',
+      user: '用户配置',
+      explicit: 'AI_ST_GXWORKS3_CONFIG',
+      none: '未配置',
+    } as Record<string, string>
+  )[source] ?? source;
+}
+
+async function cmdAi(args: Args): Promise<number> {
+  const sub = args._[0] ?? 'status';
+
+  if (args.help === true || sub === 'help' || sub === '--help' || sub === '-h') {
+    console.log(`ai —— 配置 AI 模型（API Key / 端点 / 模型）
+
+  ai setup [--provider <name>] [--api-key <key> | --api-key-env <ENV>]
+           [--base-url <url>] [--model <name>] [--project] [--no-test]
+  ai status
+  ai test
+  ai path
+  ai clear [--project] --yes
+
+provider: ${Object.keys(PROVIDER_PRESETS).join(' / ')}
+`);
+    return 0;
+  }
+
+  if (sub === 'path') {
+    const paths = aiConfigPaths();
+    console.log(`用户配置 : ${paths.user}`);
+    console.log(`项目配置 : ${paths.project}`);
+    console.log(`兼容配置 : ${paths.projectLegacy}`);
+    if (paths.explicit) console.log(`显式配置 : ${paths.explicit}`);
+    return 0;
+  }
+
+  if (sub === 'status') {
+    const r = await resolveAIConfig();
+    if (!r.config) {
+      console.error(formatMissingConfig(r));
+      return 1;
+    }
+    console.log('AI 模型配置');
+    console.log(`  来源     : ${aiSourceLabel(r.source)}${r.path ? `（${r.path}）` : ''}`);
+    console.log(`  provider : ${r.config.provider ?? r.provider}`);
+    console.log(`  协议     : ${r.config.protocol}`);
+    console.log(`  端点     : ${r.config.baseUrl}`);
+    console.log(`  模型     : ${r.config.model}`);
+    console.log(`  API Key  : ${maskApiKey(r.config.apiKey)}`);
+    console.log(`  超时     : ${Math.round((r.config.timeoutMs ?? 600000) / 1000)}s`);
+    return 0;
+  }
+
+  if (sub === 'test') {
+    let config;
+    try {
+      config = await requireAIConfig();
+    } catch (e) {
+      console.error(`✖ ${e instanceof Error ? e.message : String(e)}`);
+      return 1;
+    }
+    console.log(`正在测试 ${config.provider ?? config.protocol} / ${config.model} …`);
+    try {
+      const r = await pingLLM(config);
+      console.log(`✓ 连通正常（${r.latencyMs} ms）：${r.reply}`);
+      return 0;
+    } catch (e) {
+      console.error(`✖ 连通失败：${e instanceof Error ? e.message : String(e)}`);
+      return 1;
+    }
+  }
+
+  if (sub === 'clear') {
+    if (args.yes !== true) {
+      console.error('用法: ai clear [--project] --yes');
+      console.error('  默认删除用户配置；--project 删除项目 .ai-st-gxworks3/config.json');
+      return 2;
+    }
+    const paths = aiConfigPaths();
+    const targets = args.project
+      ? [paths.project, paths.projectLegacy]
+      : [paths.user, paths.project, paths.projectLegacy];
+    let removed = 0;
+    for (const path of targets) {
+      if (await deleteAIConfig(path)) {
+        console.log(`✓ 已删除 ${path}`);
+        removed++;
+      }
+    }
+    if (removed === 0) console.log('没有找到可删除的配置文件。');
+    return 0;
+  }
+
+  if (sub !== 'setup') {
+    console.error(`未知 ai 子命令：${sub}
+用法: ai setup|status|test|path|clear`);
+    return 2;
+  }
+
+  let provider = typeof args.provider === 'string' ? args.provider.toLowerCase() : '';
+  let baseUrl = typeof args['base-url'] === 'string' ? args['base-url'].trim() : '';
+  let model = typeof args.model === 'string' ? args.model.trim() : '';
+  let apiKey = typeof args['api-key'] === 'string' ? args['api-key'].trim() : '';
+  let apiKeyEnv = typeof args['api-key-env'] === 'string' ? args['api-key-env'].trim() : '';
+  const isTTY = Boolean(process.stdin.isTTY);
+
+  if (!provider) {
+    if (!isTTY) {
+      console.error('缺少 --provider。可选：' + Object.keys(PROVIDER_PRESETS).join(', '));
+      console.error('示例: ai setup --provider deepseek --api-key sk-xxx');
+      return 2;
+    }
+    const { createInterface } = await import('node:readline/promises');
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    provider = ((await rl.question('Provider（anthropic/openai/deepseek/qwen/moonshot/ollama/custom）[deepseek]: ')).trim() || 'deepseek').toLowerCase();
+    rl.close();
+  }
+
+  const preset = PROVIDER_PRESETS[provider];
+  if (!preset) {
+    console.error(`未知 provider '${provider}'；可用：${Object.keys(PROVIDER_PRESETS).join(', ')}`);
+    return 2;
+  }
+
+  if (isTTY && (!baseUrl || !model)) {
+    const { createInterface } = await import('node:readline/promises');
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    if (!baseUrl && preset.baseUrl) {
+      baseUrl = ((await rl.question(`Base URL [${preset.baseUrl}]: `)).trim() || preset.baseUrl);
+    }
+    if (!model && preset.model) {
+      model = ((await rl.question(`Model [${preset.model}]: `)).trim() || preset.model);
+    }
+    if (!apiKey && !apiKeyEnv && !preset.allowNoKey) {
+      console.log('提示：API Key 输入会显示在终端；也可以稍后用 --api-key-env 只保存环境变量名。');
+      apiKey = (await rl.question('API Key: ')).trim();
+    }
+    rl.close();
+  }
+
+  baseUrl = baseUrl || preset.baseUrl;
+  model = model || preset.model;
+  if (!baseUrl) {
+    console.error('缺少 --base-url（custom provider 必须提供端点）');
+    return 2;
+  }
+  if (!model) {
+    console.error('缺少 --model（custom provider 必须提供模型名）');
+    return 2;
+  }
+  if (!apiKey && !apiKeyEnv && !preset.allowNoKey) {
+    if (preset.keyEnv && process.env[preset.keyEnv]) {
+      apiKeyEnv = preset.keyEnv;
+    } else {
+      console.error(
+        `缺少 API Key。请用 --api-key <key> 或 --api-key-env ${preset.keyEnv ?? 'ENV_NAME'}，` +
+          `或先设置环境变量 ${preset.keyEnv ?? 'YOUR_API_KEY'}。`,
+      );
+      return 2;
+    }
+  }
+
+  let file: AIConfigFile;
+  try {
+    file = configFromProvider(provider, {
+      ...(baseUrl ? { baseUrl } : {}),
+      ...(model ? { model } : {}),
+      ...(apiKey ? { apiKey } : {}),
+      ...(apiKeyEnv ? { apiKeyEnv } : {}),
+      ...(typeof args.protocol === 'string' && (args.protocol === 'anthropic' || args.protocol === 'openai')
+        ? { protocol: args.protocol }
+        : {}),
+    });
+  } catch (e) {
+    console.error(`✖ ${e instanceof Error ? e.message : String(e)}`);
+    return 2;
+  }
+
+  const path = await saveAIConfig(file, {
+    ...(args.project === true ? { scope: 'project' as const } : {}),
+    ...(typeof args.out === 'string' ? { path: resolve(args.out) } : {}),
+  });
+  console.log(`✓ AI 配置已写入：${path}`);
+  console.log(`  provider : ${provider}`);
+  console.log(`  端点     : ${file.baseUrl}`);
+  console.log(`  模型     : ${file.model}`);
+  console.log(`  API Key  : ${file.apiKey ? maskApiKey(file.apiKey) : file.apiKeyEnv ? `env:${file.apiKeyEnv}` : '（本地模型，无需 key）'}`);
+  console.log('  提示     : 配置文件已尝试设为仅当前用户可读写；不要把 key 提交到 git。');
+
+  const check = await resolveAIConfig();
+  if (check.source === 'env') {
+    console.log('  ▲ 注意   : 当前环境变量会覆盖配置文件；如需使用刚保存的配置，请先清除 ANTHROPIC_*/OPENAI_*/AI_ST_GXWORKS3_* 相关变量。');
+  }
+
+  if (args['no-test'] !== true) {
+    try {
+      const r = await pingLLM(materializeAIConfig(file));
+      console.log(`✓ 连通测试通过（${r.latencyMs} ms）：${r.reply}`);
+    } catch (e) {
+      console.error(`▲ 配置已保存，但连通测试失败：${e instanceof Error ? e.message : String(e)}`);
+      console.error('  请检查端点、模型名与 API Key；修好后运行 ai test。');
+      return 1;
+    }
+  }
+  return 0;
 }
 
 /**
@@ -1262,6 +1490,7 @@ function usage(): void {
   ai-st-gxworks3 eval [spec...]               ★ 评测 L0 并输出 eval.json/eval.md（--bench 跑基准）
   ai-st-gxworks3 case analyze <input>         ★ 回收用户 ST/XML 案例：静态检查+差异+习惯候选
   ai-st-gxworks3 case list|show <id>          案例库列表/查看
+  ai-st-gxworks3 ai setup|status|test|path     ★ 配置 AI 模型（API Key / 端点 / 模型）
   ai-st-gxworks3 mcp                          启动 MCP Server（stdio，供 AI Agent 调用）
   ai-st-gxworks3 build-xml <file.st>          生成 IEC 61131-10 XML（可直接导入 GX Works3）
   ai-st-gxworks3 build-text <file.st>          生成 ST 文本 + 标签 CSV（备选通道）
@@ -1287,6 +1516,12 @@ function usage(): void {
   --operator <text>      case：提供人
   --gx-version <text>    case：GX Works3 版本
   --notes <text>         case：备注
+  --provider <name>      ai setup：anthropic/openai/deepseek/qwen/moonshot/ollama/custom
+  --api-key <key>        ai setup：API Key（会写入本地配置；注意 shell 历史）
+  --api-key-env <name>   ai setup：只保存环境变量名，不保存 key 本身
+  --base-url <url>       ai setup：覆盖端点
+  --model <name>         ai setup：覆盖模型
+  --project              ai setup/clear：使用项目配置 .ai-st-gxworks3/config.json
 
 示例:
   ai-st-gxworks3 check program.st
@@ -1339,6 +1574,9 @@ async function main(): Promise<void> {
       break;
     case 'case':
       code = await cmdCase(cmdArgs);
+      break;
+    case 'ai':
+      code = await cmdAi(cmdArgs);
       break;
     case 'mcp':
       code = await cmdMcp();

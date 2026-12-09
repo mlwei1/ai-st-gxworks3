@@ -50,7 +50,7 @@ export interface GenerateOptions {
   outDir?: string;
   /** 目标 CPU 覆盖（默认取 spec.cpu.series）。 */
   target?: 'FX5U' | 'FX5UJ' | 'iQ-R';
-  /** 模板失败时启用 LLM 兜底（需要 LLM 环境变量；测试可注入 llmGenerate）。 */
+  /** 模板失败时启用 LLM 兜底（需 ai setup 配置模型；测试可注入 llmGenerate）。 */
   useLlm?: boolean;
   /** 注入自定义 LLM 生成器（测试/替代模型）；提供时隐含启用兜底。 */
   llmGenerate?: LlmSourceGenerator;
