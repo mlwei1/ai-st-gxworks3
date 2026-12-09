@@ -35,3 +35,32 @@ jobs:
 
       - name: Eval bench (L0 + semantic integrity)
         run: node --experimental-strip-types --no-warnings src/cli.ts eval --bench -o out/ci-eval
+
+  windows-package:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22.x'
+
+      - name: Windows launcher / packaging tests
+        run: node --experimental-strip-types --no-warnings --test test/package.test.ts
+
+      - name: Installer smoke test (system Node, no shortcuts)
+        shell: powershell
+        run: .\scripts\install-windows.ps1 -NoShortcut
+
+      - name: Build release zip
+        shell: powershell
+        run: .\scripts\build-release.ps1
+
+      - name: Upload Windows release artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: release/*.zip
+          if-no-files-found: error

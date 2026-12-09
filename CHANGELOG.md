@@ -16,6 +16,7 @@
   - 使用 .NET ZipArchive + UTF-8 文件名，避免 PowerShell 5.1 中文文件名乱码。
 - `docs/安装与首次使用.md`：在线/离线安装、首次生成、GX 导入、常见问题。
 - 发布包排除 `docs/RAG`、`docs/evidence`、`out`、`cases`、`runtime`、本地配置。
+- CI 新增 Windows job（安装器冒烟 + 发布包构建）；`v*` tag 自动创建 GitHub Release。
 
 ### 验证
 
