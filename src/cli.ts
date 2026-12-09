@@ -1160,7 +1160,7 @@ async function cmdAi(args: Args): Promise<number> {
   if (args.help === true || sub === 'help' || sub === '--help' || sub === '-h') {
     console.log(`ai —— 配置 AI 模型（API Key / 端点 / 模型）
 
-  ai setup [--provider <name>] [--api-key <key> | --api-key-env <ENV>]
+  ai setup [--provider <name>] [--api-key <key> | --api-key-env <ENV> | --api-key-stdin]
            [--base-url <url>] [--model <name>] [--project] [--no-test]
   ai status
   ai test
@@ -1249,6 +1249,11 @@ provider: ${Object.keys(PROVIDER_PRESETS).join(' / ')}
   let model = typeof args.model === 'string' ? args.model.trim() : '';
   let apiKey = typeof args['api-key'] === 'string' ? args['api-key'].trim() : '';
   let apiKeyEnv = typeof args['api-key-env'] === 'string' ? args['api-key-env'].trim() : '';
+  if (args['api-key-stdin'] === true) {
+    const chunks: Buffer[] = [];
+    for await (const chunk of process.stdin) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+    apiKey = Buffer.concat(chunks).toString('utf8').trim();
+  }
   const isTTY = Boolean(process.stdin.isTTY);
 
   if (!provider) {

@@ -227,3 +227,25 @@ test('AI CLI：setup 可写配置且不触网（--no-test）', async () => {
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test('AI CLI：--api-key-stdin 从标准输入接收 key（GUI 用）', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'aist-ai-stdin-'));
+  try {
+    const path = join(dir, 'config.json');
+    const env = Object.fromEntries(
+      Object.entries(process.env).filter(([k]) => !ENV_KEYS.includes(k)),
+    ) as NodeJS.ProcessEnv;
+    env.APPDATA = join(dir, 'appdata');
+    env.XDG_CONFIG_HOME = join(dir, 'xdg');
+    const r = spawnSync(
+      process.execPath,
+      ['--experimental-strip-types', '--no-warnings', 'src/cli.ts', 'ai', 'setup', '--provider', 'deepseek', '--out', path, '--api-key-stdin', '--no-test'],
+      { cwd: resolve('.'), env, encoding: 'utf8', input: 'sk-stdin-test\n' },
+    );
+    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+    const saved = JSON.parse(await readFile(path, 'utf8')) as { apiKey?: string };
+    assert.equal(saved.apiKey, 'sk-stdin-test');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

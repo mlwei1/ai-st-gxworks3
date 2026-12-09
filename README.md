@@ -7,7 +7,7 @@ AI 驱动的三菱 PLC **GX Works3 ST** 代码生成、校验与编程习惯沉�
 导入后由 GX Works3 `全部转换` 验证。
 
 - 当前版本：**v0.8.5**
-- 测试：**330/330 通过**
+- 测试：**331/331 通过**
 - 零运行时依赖（Node 22 原生 TypeScript 类型剥离 + `node:test`）
 
 > 说明：仿真不作为主线。PLC 程序的价值在**连设备后监视**，本项目暂停了 GX Simulator3 自动化投入，
@@ -16,7 +16,7 @@ AI 驱动的三菱 PLC **GX Works3 ST** 代码生成、校验与编程习惯沉�
 **仓库**：[GitHub（主）](https://github.com/mlwei1/ai-st-gxworks3) · [Gitee 镜像](https://gitee.com/mlwei1/ai-st-gxworks3)
 
 ![version](https://img.shields.io/badge/version-0.8.5-2563eb)
-![tests](https://img.shields.io/badge/tests-330%2F330-059669)
+![tests](https://img.shields.io/badge/tests-331%2F331-059669)
 ![license](https://img.shields.io/badge/license-MIT-7c3aed)
 ![platform](https://img.shields.io/badge/platform-FX5U%20%2F%20GX%20Works3-0891b2)
 
@@ -71,7 +71,7 @@ ST 文本导入（剪贴板也是专有二进制）。但 GX Works3 支持 **IEC
 2. 双击 `install.cmd`（自动使用系统 Node，或下载便携版 Node 到 `runtime/node`）；
 3. 双击 `ai-setup.cmd` 配置 API Key；
 4. 双击 `ai-test.cmd` 验证连通；
-5. 之后双击 `AI-ST-GXWorks3.exe`（或桌面快捷方式）运行；`launcher.cmd` 是备用入口。
+5. 之后双击 `AI-ST-GXWorks3.exe` 打开图形界面（AI 配置 / 生成 / 检查 / 案例）；`launcher.cmd` 是 CLI 备用入口。
 
 离线安装：把 Node Windows zip 放进 `runtime\`，运行 `install.cmd -Offline`。
 详见 [docs/安装与首次使用.md](docs/安装与首次使用.md)。
@@ -205,7 +205,7 @@ GX Works3 虽不能读工程文件，但支持导入 IEC 61131-10 XML：程序�
 | 交付/MCP | `deliver` 报告+追溯+SHA256；`mcp` 6 个工具（含 `spec_eval`） |
 | 评测/指标 | `eval`：L0+语义+L2 静态安全；CPR/BPR/MRO 可注入；FTR 仅在 L1+L3 齐全时计算 |
 | 用户案例回收 | `case analyze`：GX 导出的 XML/ST → 静态检查 + baseline 差异 + 习惯候选 + 真机记录归档 |
-| Windows 安装 | `install.cmd` 便携 Node / 桌面快捷方式；`launcher.cmd` 单入口；发布包脚本 |
+| Windows 安装 | `install.cmd` 便携 Node / 桌面快捷方式；`AI-ST-GXWorks3.exe` 图形界面；`launcher.cmd` CLI；发布包脚本 |
 | LLM 兜底 | `--llm`，支持 GX 编译错误回灌重生成；`ai setup` 接 OpenAI/Anthropic/DeepSeek/Qwen/Ollama |
 
 ---
@@ -306,7 +306,7 @@ profiles/           编程习惯档案（个人/公司/项目 + 提问清单 + �
 cases/              用户案例库（运行时生成；含输入/证据/SHA256）
 templates/          FX5U_ST_Template.gx3（纯 ST 模板工程）
 docs/               设计文档、导入指南、RAG、证据
-test/               node:test（330 用例）
+test/               node:test（331 用例）
 tools/              demo 与维护脚本
 ```
 
@@ -318,7 +318,7 @@ tools/              demo 与维护脚本
 
 | 项 | 结果 |
 |---|---|
-| 单元/集成测试 | **330/330 通过**（`npm test`） |
+| 单元/集成测试 | **331/331 通过**（`npm test`） |
 | 语义完整性 | 全局/局部重名、`A AND NOT A` 恒假条件、模板参数类型、未绑定软元件均有检查与回归 |
 | 评测入口 | `eval --bench`：8/8 L0 + 8/8 L2 通过；CPR/BPR/MRO 无数据时明确 `not-measured`；FTR 仅在有 L1+L3 时计算 |
 | GX Works3 XML 导入 + 全部转换 | 标准模板、工业 v2、FB、中文标签、自动停止序列均 `Error:0`（证据见 `docs/evidence/M4/`） |
@@ -367,7 +367,7 @@ tools/              demo 与维护脚本
 ## 开发
 
 ```bash
-npm test                 # 330 个测试
+npm test                 # 331 个测试
 npm start -- gen specs/motor_start_stop.json -o ./out
 ```
 

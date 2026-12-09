@@ -10,10 +10,12 @@
   - 支持 `-Offline` / `-NodeZip`，适配内网机器；
   - 创建桌面与开始菜单快捷方式；
   - 安装后自动跑一次 CLI 冒烟测试。
-- 单入口 `AI-ST-GXWorks3.exe`（C# 启动器，调用便携/系统 Node）+ `launcher.cmd` 备用；
+- `AI-ST-GXWorks3.exe` 图形界面（C# WinForms）：AI 配置 / 模板生成 / AI 生成 / 检查 / 案例 / 评测 / 日志；
+  `launcher.cmd` 作为命令行入口；
+  - GUI 通过 `ai setup --api-key-stdin` 传 key，不出现在命令行参数/日志。
   以及 `ai-setup.cmd` / `ai-test.cmd` / `ai-status.cmd`。
 - `scripts/build-release.ps1`：生成不含 key/客户案例/out 的 Windows 发布 zip；
-  - 自动用 .NET Framework csc 编译 `AI-ST-GXWorks3.exe` 入口；
+  - 自动用 .NET Framework csc 编译 `AI-ST-GXWorks3.exe`（WinForms 图形界面）；
   - 可选 `-WithPortableNode` 打包便携 Node；
   - 使用 .NET ZipArchive + UTF-8 文件名，避免 PowerShell 5.1 中文文件名乱码。
 - `docs/安装与首次使用.md`：在线/离线安装、首次生成、GX 导入、常见问题。
@@ -22,7 +24,7 @@
 
 ### 验证
 
-- 测试 330/330 通过（新增 `test/package.test.ts` 2 个用例）；
+- 测试 331/331 通过（新增 `test/package.test.ts` 2 个、`ai setup --api-key-stdin` 1 个用例）；
 - Windows 10 + PowerShell 5.1 实测：`install.cmd` 使用系统 Node、CLI 冒烟通过；
 - `build-release.ps1` 生成 `release/ai-st-gxworks3-0.8.5-win.zip`（约 1.3 MB，164 个条目）。
 

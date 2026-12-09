@@ -71,7 +71,7 @@ if ($WithPortableNode) {
 }
 
 # Build the Windows entry-point exe (small C# launcher; requires .NET Framework csc).
-$launcherCs = Join-Path $Root 'scripts\launcher.cs'
+$launcherCs = Join-Path $Root 'scripts\gui-launcher.cs'
 $cscCandidates = @(
   (Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319/csc.exe'),
   (Join-Path $env:WINDIR 'Microsoft.NET/Framework/v4.0.30319/csc.exe')
@@ -79,14 +79,14 @@ $cscCandidates = @(
 $csc = $cscCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
 if ($csc -and (Test-Path $launcherCs)) {
   $exe = Join-Path $Stage 'AI-ST-GXWorks3.exe'
-  & $csc -nologo -target:exe -optimize+ "-out:$exe" $launcherCs | Out-Null
+  & $csc -nologo -target:winexe -optimize+ "-out:$exe" -reference:System.Windows.Forms.dll -reference:System.Drawing.dll $launcherCs | Out-Null
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path $exe)) {
     Write-Warning 'failed to build AI-ST-GXWorks3.exe'
   } else {
     Write-Host '  built AI-ST-GXWorks3.exe'
   }
 } else {
-  Write-Warning 'csc.exe or scripts\launcher.cs not found; release has launcher.cmd only.'
+  Write-Warning 'csc.exe or scripts\gui-launcher.cs not found; release has launcher.cmd only.'
 }
 
 # Compress-Archive in PowerShell 5.1 mangles non-ASCII entry names.
