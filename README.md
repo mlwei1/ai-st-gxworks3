@@ -71,7 +71,7 @@ ST 文本导入（剪贴板也是专有二进制）。但 GX Works3 支持 **IEC
 2. 双击 `install.cmd`（自动使用系统 Node，或下载便携版 Node 到 `runtime/node`）；
 3. 双击 `ai-setup.cmd` 配置 API Key；
 4. 双击 `ai-test.cmd` 验证连通；
-5. 之后用桌面快捷方式或 `launcher.cmd` 运行。
+5. 之后双击 `AI-ST-GXWorks3.exe`（或桌面快捷方式）运行；`launcher.cmd` 是备用入口。
 
 离线安装：把 Node Windows zip 放进 `runtime\`，运行 `install.cmd -Offline`。
 详见 [docs/安装与首次使用.md](docs/安装与首次使用.md)。

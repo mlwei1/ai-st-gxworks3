@@ -22,3 +22,6 @@ config/ai.json
 # 安装/发布产物
 runtime/
 release/
+
+# 本地生成的 exe 入口
+AI-ST-GXWorks3.exe

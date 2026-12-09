@@ -147,10 +147,12 @@ Write-Host '  CLI OK' -ForegroundColor Green
 if (-not $NoShortcut) {
   Write-Host '  creating shortcuts...'
   $ws = New-Object -ComObject WScript.Shell
+  $entry = Join-Path $Root 'AI-ST-GXWorks3.exe'
+  if (-not (Test-Path $entry)) { $entry = $launcher }
 
   $desktop = [Environment]::GetFolderPath('Desktop')
   $lnk = $ws.CreateShortcut((Join-Path $desktop 'AI-ST-GXWorks3.lnk'))
-  $lnk.TargetPath = $launcher
+  $lnk.TargetPath = $entry
   $lnk.WorkingDirectory = $Root
   $lnk.IconLocation = "$env:SystemRoot\System32\shell32.dll,13"
   $lnk.Description = 'AI-assisted GX Works3 ST workbench'
@@ -159,7 +161,7 @@ if (-not $NoShortcut) {
   $startDir = Join-Path ([Environment]::GetFolderPath('Programs')) 'AI-ST-GXWorks3'
   New-Item -ItemType Directory -Force -Path $startDir | Out-Null
   foreach ($item in @(
-      @{ Name = 'AI-ST-GXWorks3'; Target = $launcher },
+      @{ Name = 'AI-ST-GXWorks3'; Target = $entry },
       @{ Name = 'AI Setup'; Target = (Join-Path $Root 'ai-setup.cmd') },
       @{ Name = 'AI Test'; Target = (Join-Path $Root 'ai-test.cmd') }
     )) {

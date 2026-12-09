@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process';
 import { resolve } from 'node:path';
 
 test('Windows 打包：launcher/install/ai-setup 与安装脚本齐全', async () => {
-  for (const f of ['launcher.cmd', 'install.cmd', 'ai-setup.cmd', 'ai-test.cmd', 'ai-status.cmd']) {
+  for (const f of ['launcher.cmd', 'install.cmd', 'ai-setup.cmd', 'ai-test.cmd', 'ai-status.cmd', 'scripts/launcher.cs']) {
     assert.ok(existsSync(resolve(f)), `缺少 ${f}`);
   }
   const installer = await readFile(resolve('scripts/install-windows.ps1'), 'utf8');
@@ -21,6 +21,7 @@ test('Windows 打包：launcher/install/ai-setup 与安装脚本齐全', async (
   const release = await readFile(resolve('scripts/build-release.ps1'), 'utf8');
   assert.match(release, /ai-st-gxworks3-/);
   assert.match(release, /ZipArchive/);
+  assert.match(release, /AI-ST-GXWorks3\.exe/);
 
   const pkg = JSON.parse(await readFile(resolve('package.json'), 'utf8')) as {
     scripts?: Record<string, string>;

@@ -10,8 +10,10 @@
   - 支持 `-Offline` / `-NodeZip`，适配内网机器；
   - 创建桌面与开始菜单快捷方式；
   - 安装后自动跑一次 CLI 冒烟测试。
-- 单入口 `launcher.cmd`，以及 `ai-setup.cmd` / `ai-test.cmd` / `ai-status.cmd`。
+- 单入口 `AI-ST-GXWorks3.exe`（C# 启动器，调用便携/系统 Node）+ `launcher.cmd` 备用；
+  以及 `ai-setup.cmd` / `ai-test.cmd` / `ai-status.cmd`。
 - `scripts/build-release.ps1`：生成不含 key/客户案例/out 的 Windows 发布 zip；
+  - 自动用 .NET Framework csc 编译 `AI-ST-GXWorks3.exe` 入口；
   - 可选 `-WithPortableNode` 打包便携 Node；
   - 使用 .NET ZipArchive + UTF-8 文件名，避免 PowerShell 5.1 中文文件名乱码。
 - `docs/安装与首次使用.md`：在线/离线安装、首次生成、GX 导入、常见问题。
