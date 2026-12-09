@@ -40,3 +40,14 @@ test('Windows launcher：ai path 可运行', { skip: process.platform !== 'win32
   assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
   assert.match(r.stdout, /config\.json/);
 });
+
+test('IO 表：示例与说明文档存在、可读', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const io = await readFile(resolve('examples/io_table.txt'), 'utf8');
+  assert.match(io, /X0\s+bStart/);
+  assert.match(io, /Y0\s+bMotor/);
+  assert.match(io, /D100\s+nSpeedSet/);
+  const doc = await readFile(resolve('docs/IO表输入.md'), 'utf8');
+  assert.match(doc, /IO 表/);
+  assert.match(doc, /八进制/);
+});

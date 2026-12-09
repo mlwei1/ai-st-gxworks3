@@ -1,14 +1,18 @@
-(*
-  IO 分配表示例 —— 供 --io 参数使用
-
-  格式：地址  名称            类型    说明
-*)
-
-X0    g_Start          BOOL    启动按钮输入
-X1    g_Stop           BOOL    停止按钮输入
-X2    g_Fault          BOOL    故障信号输入
-Y0    g_Pump           BOOL    水泵输出
-Y1    g_LowAlarm       BOOL    低液位报警输出
-Y2    g_HighAlarm      BOOL    高液位报警输出
-D100  g_TankLevel      REAL    液位值 (REAL 占 D100-D101)
-D110  g_TankLevelPct   REAL    液位百分比 (REAL 占 D110-D111)
+# ============================================================
+# 三菱 FX5U IO 表示例
+# 使用方法：复制本文件，按现场设备修改地址/名称/类型/说明。
+# 列之间用空格、Tab 或逗号分隔都可以；# 开头是注释。
+# X/Y 编号是八进制（X0~X7、X10…）；D/M 是十进制。
+# ============================================================
+#
+# 地址      名称            类型     说明
+X0          bStart          BOOL     启动按钮（常开）
+X1          bStop           BOOL     停止按钮（常开）
+X2          bFault          BOOL     故障信号
+X3          bReset          BOOL     故障复位按钮
+Y0          bMotor          BOOL     电机接触器输出
+Y1          bAlarmLamp      BOOL     报警指示灯
+D100        nSpeedSet       INT      速度设定值
+D110        nLevel          INT      液位值
+M0          bHmiStart       BOOL     触摸屏：启动
+M1          bHmiStop        BOOL     触摸屏：停止

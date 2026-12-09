@@ -10,7 +10,8 @@
  */
 
 import { existsSync } from 'node:fs';
-import { readFile, writeFile, mkdir, readdir, stat } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, mkdtemp, rm, readdir, stat } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
 import { analyzeST, type Diagnostic } from './dialect/analyzer.ts';
@@ -488,7 +489,7 @@ async function cmdGen(args: Args): Promise<number> {
   const specPath = args._[0];
   if (!specPath) {
     console.error(
-      '用法: ai-st-gxworks3 gen <spec.json> [-o outdir] [--llm] [--compiler-errors errors.json] [--style profile.json] [--hmi-from-style] [--labels en|zh] [--list-templates]',
+      '用法: ai-st-gxworks3 gen <spec.json> [-o outdir] [--llm] [--compiler-errors errors.json] [--style profile.json] [--hmi-from-style] [--labels en|zh] [--keep-st] [--list-templates]',
     );
     return 2;
   }
@@ -540,6 +541,8 @@ async function cmdGen(args: Args): Promise<number> {
       args.labels === 'en' || args.labels === 'zh' ? (args.labels as 'en' | 'zh') : undefined,
     style,
     applyHmiFromStyle: args['hmi-from-style'] === true,
+    // 默认只交付可导入 GX Works3 的 XML；--keep-st 才额外写 .st 调试文件
+    emitSt: args['keep-st'] === true,
   });
 
   if (result.specDiagnostics.length > 0) {
@@ -584,7 +587,7 @@ async function cmdGen(args: Args): Promise<number> {
   if (result.manifestPath) console.log(`  manifest : ${result.manifestPath}`);
   console.log('');
   console.log('导入步骤：');
-  console.log('  1) 复制纯 ST 模板：copy templates\\FX5U_ST_Template.gx3 %TEMP%\\run.gx3');
+  console.log('  1) 复制 FX5U 模板工程：copy templates\\FX5U_ST_Template.gx3 %TEMP%\\run.gx3');
   console.log('  2) GX Works3 打开副本 → 工程 → 导入 → IEC61131-10 XML格式 → 选上面的 XML');
   console.log('  3) 转换 → 全部转换，检查 Error/Warning');
   return 0;
@@ -1066,75 +1069,62 @@ async function cmdGenerate(args: Args): Promise<number> {
     console.error('\nAI 生成的结果未通过静态检查，建议修正需求后重试。');
   }
 
-  // 输出：ST 源码 + 粘贴用文本 + 标签 CSV
-  const stPath = (args.out as string) ?? 'generated.st';
-  await mkdir(resolve(stPath, '..'), { recursive: true });
-  await writeFile(resolve(stPath), converted.combined, 'utf8');
-  console.log(`\n✓ ST 源码已保存: ${stPath}`);
+  // 输出：IEC XML + 标签 CSV（GX Works3 只认 XML；默认不写 ST）
+  const outArg = (args.out as string) ?? 'out/ai_generated.xml';
+  const outXmlPath = /\.xml$/i.test(outArg)
+    ? resolve(outArg)
+    : resolve(outArg, 'ai_generated.xml');
+  const outDir = dirname(outXmlPath);
+  const projectName = (args.name as string) ?? basename(outXmlPath).replace(/\.xml$/i, '');
+  await mkdir(outDir, { recursive: true });
 
-  const outDir = stPath.replace(/\.st$/i, '');
-  await mkdir(resolve(outDir), { recursive: true });
-
-  for (const pou of converted.ast.pous) {
-    const text = renderPOUAsText(pou, { includeComments: args.declare !== false });
-    await writeFile(resolve(outDir, `${pou.name}.st`), text, 'utf8');
-    const table = renderLocalLabelTable(pou);
-    if (table) await writeFile(resolve(outDir, `${pou.name}_labels.txt`), table, 'utf8');
-  }
-  console.log(`✓ 粘贴用文本已保存: ${outDir}\\*.st`);
-  console.log(`✓ 标签录入表已保存: ${outDir}\\*_labels.txt`);
-
-  await writeFile(
-    resolve(outDir, 'local_labels_table.txt'),
-    renderVarSheetTable(converted.ast),
-    'utf8',
-  );
-  console.log(`✓ 局部标签速查表已保存: ${outDir}\\local_labels_table.txt`);
-
-  {
-    const labelFiles = generateLabelCsvFiles(converted.ast, {
-      projectName: (args.name as string) ?? undefined,
-    });
-    for (const f of labelFiles) {
-      await writeFile(resolve(outDir, f.name), f.content);
-    }
-    console.log(`✓ 标签 CSV 已保存: ${outDir}\\*.csv`);
-  }
-
-  // AI 生成结果也直接产出可导入 GX Works3 的 IEC 61131-10 XML
   let xmlPath: string | undefined;
+  let labelFiles: string[] = [];
   if (errors === 0) {
-    const built = await buildXmlFromStFile(stPath, {
-      outDir,
-      projectName: (args.name as string) ?? basename(stPath).replace(/\.st$/i, ''),
-      target: (args.target as 'FX5U' | 'iQ-R') ?? 'FX5U',
-    });
-    if (built.ok && built.xmlPath) {
-      xmlPath = built.xmlPath;
-      console.log(`✓ IEC XML 已保存: ${built.xmlPath}`);
-    } else {
-      console.log('▲ IEC XML 未生成（不影响 ST 文本）：');
-      for (const d of built.diagnostics.filter((x) => x.severity === 'error')) {
-        console.log(`  ${d.code}: ${d.message}`);
+    const tmpDir = await mkdtemp(join(tmpdir(), 'aist-generate-'));
+    const tmpSt = join(tmpDir, `${projectName}.st`);
+    try {
+      await writeFile(tmpSt, converted.combined, 'utf8');
+      const built = await buildXmlFromStFile(tmpSt, {
+        outDir,
+        projectName,
+        target: (args.target as 'FX5U' | 'iQ-R') ?? 'FX5U',
+      });
+      if (built.ok && built.xmlPath) {
+        xmlPath = built.xmlPath;
+        labelFiles = built.labelFiles;
+      } else {
+        console.error('\n✖ XML 构建失败：');
+        for (const d of built.diagnostics.filter((x) => x.severity === 'error')) {
+          console.error(`  ${d.code}: ${d.message}`);
+        }
       }
+    } finally {
+      await rm(tmpDir, { recursive: true, force: true });
     }
   }
 
-  console.log('');
+  if (args['keep-st'] === true) {
+    const stPath = join(outDir, `${projectName}.st`);
+    await writeFile(stPath, converted.combined, 'utf8');
+    console.log(`\n▲ 调试 ST 已保存（--keep-st）: ${stPath}`);
+  }
+
   if (xmlPath) {
-    console.log('导入步骤（推荐 XML）：');
+    console.log(`\n✓ XML 已保存: ${xmlPath}`);
+    if (labelFiles.length > 0) {
+      console.log(`✓ 标签 CSV: ${labelFiles.length} 个（与 XML 同目录）`);
+    }
+    console.log('');
+    console.log('导入步骤：');
     console.log('  1) GX Works3 新建 FX5U 工程（程序语言选“不指定”）');
     console.log(`  2) 工程 → 导入文件 → IEC61131-10 XML格式 → ${xmlPath}`);
     console.log('  3) 转换 → 全部转换，检查 Error:0');
-    console.log('');
+  } else {
+    console.log('\n▲ 未生成 XML。请根据上面的诊断修正需求或模型输出后重试。');
   }
-  console.log('备选导入步骤（粘贴）：');
-  console.log('  1) 程序/FB 右键 → 局部标签 → 导入文件 → *_local_labels.csv');
-  console.log('  2) 全局标签 右键 → 导入文件 → Global.csv');
-  console.log('  3) 「程序本体」工作表粘贴对应 .st 内容');
-  console.log('  4) 转换 → 全部转换');
 
-  return errors > 0 ? 1 : 0;
+  return errors > 0 || !xmlPath ? 1 : 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1554,6 +1544,7 @@ function usage(): void {
   --base-url <url>       ai setup：覆盖端点
   --model <name>         ai setup：覆盖模型
   --project              ai setup/clear：使用项目配置 .ai-st-gxworks3/config.json
+  --keep-st              gen/generate：额外写 .st 调试文件（默认不写）
 
 示例:
   ai-st-gxworks3 check program.st

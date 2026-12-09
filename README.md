@@ -6,8 +6,8 @@ AI 驱动的三菱 PLC **GX Works3 ST** 代码生成、校验与编程习惯沉�
 变成可直接导入 GX Works3 的 **ST 源码 + IEC 61131-10 XML**，导入前先做语法与三菱方言静态检查，
 导入后由 GX Works3 `全部转换` 验证。
 
-- 当前版本：**v0.8.5**
-- 测试：**331/331 通过**
+- 当前版本：**v0.8.6**
+- 测试：**333/333 通过**
 - 零运行时依赖（Node 22 原生 TypeScript 类型剥离 + `node:test`）
 
 > 说明：仿真不作为主线。PLC 程序的价值在**连设备后监视**，本项目暂停了 GX Simulator3 自动化投入，
@@ -15,8 +15,8 @@ AI 驱动的三菱 PLC **GX Works3 ST** 代码生成、校验与编程习惯沉�
 
 **仓库**：[GitHub（主）](https://github.com/mlwei1/ai-st-gxworks3) · [Gitee 镜像](https://gitee.com/mlwei1/ai-st-gxworks3)
 
-![version](https://img.shields.io/badge/version-0.8.5-2563eb)
-![tests](https://img.shields.io/badge/tests-331%2F331-059669)
+![version](https://img.shields.io/badge/version-0.8.6-2563eb)
+![tests](https://img.shields.io/badge/tests-333%2F333-059669)
 ![license](https://img.shields.io/badge/license-MIT-7c3aed)
 ![platform](https://img.shields.io/badge/platform-FX5U%20%2F%20GX%20Works3-0891b2)
 
@@ -92,11 +92,11 @@ git clone https://github.com/mlwei1/ai-st-gxworks3.git
 # git clone https://gitee.com/mlwei1/ai-st-gxworks3.git
 cd ai-st-gxworks3
 
-# 1) 标准模板：Spec → ST + IEC XML + 标签 CSV
+# 1) 标准模板：Spec → IEC XML + 标签 CSV（默认不写 ST）
 node --experimental-strip-types --no-warnings src/cli.ts gen specs/motor_start_stop.json -o ./out
 
 # 2) 本地静态校验
-node --experimental-strip-types --no-warnings src/cli.ts check out/motor_start_stop.st
+node --experimental-strip-types --no-warnings src/cli.ts check examples/motor_demo.st
 
 # 3) 工业步进示例（六模式/气缸 FB/报警冻结/停止序列/HMI；启动/停止 = 物理按钮 X0/X1 或 HMI M0/M1）
 node --experimental-strip-types --no-warnings src/cli.ts gen specs/robot_transfer_steps_v2.json -o ./out
@@ -124,6 +124,20 @@ node --experimental-strip-types --no-warnings src/cli.ts ai test
 
 配置保存在本机用户目录（`ai setup --project` 可写项目配置），key 只显示掩码。
 详见 [docs/AI模型配置.md](docs/AI模型配置.md)。
+
+### 可选：编辑 IO 表
+
+AI 自然语言生成需要用户自己的 IO 表。GUI 左侧「IO 表」页已加载
+[examples/io_table.txt](examples/io_table.txt) 示例：
+
+```text
+X0  bStart  BOOL  启动按钮
+X1  bStop   BOOL  停止按钮
+Y0  bMotor  BOOL  电机输出
+```
+
+修改后勾选「使用 IO 表」再生成。格式与地址规则见
+[docs/IO表输入.md](docs/IO表输入.md)。
 
 然后在 GX Works3：
 
@@ -224,13 +238,14 @@ node --experimental-strip-types --no-warnings src/cli.ts <命令> [参数]
 
 | 命令 | 用途 |
 |---|---|
-| `gen <spec.json> [-o outdir]` | Spec → ST + XML + 标签 CSV + manifest；工业程序附加 HMI/报警表 |
+| `gen <spec.json> [-o outdir]` | Spec → IEC XML + 标签 CSV + manifest（默认不写 ST；`--keep-st` 才写调试 ST）；工业程序附加 HMI/报警表 |
 | `gen --list-templates` | 列出 12 个模板及参数 |
 | `check <file.st...>` | ST 语法 + 三菱方言检查 |
 | `build-xml <file.st> [-o outdir]` | 纯 ST → IEC XML |
 | `build-text <file.st> [-o outdir]` | ST → 可粘贴文本 + 标签 CSV（备选通道） |
-| `generate "<需求>" [--io io.txt] [--style p.json]` | AI 生成 ST + IEC XML（先 `ai setup` 配置模型） |
+| `generate "<需求>" [--io io.txt] [--style p.json]` | AI 生成 IEC XML（默认不写 ST；先 `ai setup` 配置模型） |
 | `generate ... --llm --compiler-errors errors.json` | 带 GX 编译错误重新生成 |
+| `generate ... --keep-st` | 额外写 `.st` 调试文件（默认不写） |
 | `ai setup|status|test|path|clear` | 配置 AI 模型：provider、端点、模型、API Key（本地保存/掩码显示） |
 | `deliver <spec.json> [-o outdir]` | 交付包（报告/追溯/SHA256） |
 | `eval [spec...] [--bench]` | 评测 L0 + 语义 + L2 静态安全；输出 `eval.json` / `eval.md`（L1/L3 可注入） |
@@ -269,9 +284,8 @@ gen spec.json --style p.json --hmi-from-style              # 档案 HMI 地址�
 
 ```text
 out/
-├── <name>.st             ST 源码（可直接检查/粘贴）
-├── <name>.xml            IEC 61131-10（GX Works3 导入）
-├── *_labels*.csv         标签 CSV（备选通道）
+├── <name>.xml            IEC 61131-10（GX Works3 导入，主交付物）
+├── *_labels*.csv         标签 CSV（辅助）
 ├── hmi_map.csv           触摸屏地址表
 ├── alarm_map.csv         报警码表
 ├── manifest.json         程序/结构体/全局变量/告警清单
@@ -310,7 +324,7 @@ profiles/           编程习惯档案（个人/公司/项目 + 提问清单 + �
 cases/              用户案例库（运行时生成；含输入/证据/SHA256）
 templates/          FX5U_ST_Template.gx3（纯 ST 模板工程）
 docs/               设计文档、导入指南、RAG、证据
-test/               node:test（331 用例）
+test/               node:test（333 用例）
 tools/              demo 与维护脚本
 ```
 
@@ -322,7 +336,7 @@ tools/              demo 与维护脚本
 
 | 项 | 结果 |
 |---|---|
-| 单元/集成测试 | **331/331 通过**（`npm test`） |
+| 单元/集成测试 | **333/333 通过**（`npm test`） |
 | 语义完整性 | 全局/局部重名、`A AND NOT A` 恒假条件、模板参数类型、未绑定软元件均有检查与回归 |
 | 评测入口 | `eval --bench`：8/8 L0 + 8/8 L2 通过；CPR/BPR/MRO 无数据时明确 `not-measured`；FTR 仅在有 L1+L3 时计算 |
 | GX Works3 XML 导入 + 全部转换 | 标准模板、工业 v2、FB、中文标签、自动停止序列均 `Error:0`（证据见 `docs/evidence/M4/`） |
@@ -364,6 +378,7 @@ tools/              demo 与维护脚本
 - 用户案例回收：[docs/用户案例回收与分析.md](docs/用户案例回收与分析.md)
 - Windows 安装：[docs/安装与首次使用.md](docs/安装与首次使用.md)
 - AI 模型配置：[docs/AI模型配置.md](docs/AI模型配置.md)
+- IO 表输入：[docs/IO表输入.md](docs/IO表输入.md)
 - 变更记录：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -371,7 +386,7 @@ tools/              demo 与维护脚本
 ## 开发
 
 ```bash
-npm test                 # 331 个测试
+npm test                 # 333 个测试
 npm start -- gen specs/motor_start_stop.json -o ./out
 ```
 

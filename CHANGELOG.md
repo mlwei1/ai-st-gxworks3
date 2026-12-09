@@ -1,5 +1,26 @@
 # CHANGELOG
 
+## 0.8.6（2026-11-15）——只交付 XML + 用户 IO 表
+
+### 变更
+
+- `gen` / `generate` 默认**不再写 .st**，只交付 GX Works3 可导入的 IEC 61131-10 XML + 标签 CSV；
+  需要调试时显式加 `--keep-st`。
+- `generate` 的 `-o` 直接指向 `.xml`（默认 `out/ai_generated.xml`），内部用临时 ST 构建 XML。
+- GUI「AI 生成」输出改为 XML；模板生成也默认只给 XML。
+- GUI 新增「IO 表」页：
+  - 默认加载 `examples/io_table.txt` 示例；
+  - 支持编辑、从 TXT/CSV 导入、保存到文件；
+  - AI 生成时可勾选“使用 IO 表”，内容写入 `out/io_table.txt` 后传给模型。
+- `examples/io_table.txt` 改为用户可直接修改的 IO 示例（X/Y/D/M、类型、说明）。
+- 新增 `docs/IO表输入.md`：格式、地址规则、类型、常见错误。
+
+### 验证
+
+- 测试 333/333 通过（新增 `gen` 默认 XML-only / `--keep-st` 回归、IO 示例检查）；
+- 用本地假模型实测 `generate`：只产出 `ai_demo.xml` + 标签 CSV，无 `.st`；
+- `gen` 默认输出目录无 `.st`，`--keep-st` 才出现 `.st`。
+
 ## 0.8.5（2026-11-15）——Windows 一键安装 / 发布包
 
 ### 新增

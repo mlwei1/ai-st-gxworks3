@@ -61,3 +61,44 @@ test('gen：非法 spec 返回失败且不遗留 XML', async () => {
     await rm(out, { recursive: true, force: true });
   }
 });
+
+test('gen：默认只输出 XML（不写 ST），--keep-st 才写 ST', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const { readdir } = await import('node:fs/promises');
+  const out = await newTempDir();
+  try {
+    const baseArgs = [
+      '--experimental-strip-types',
+      '--no-warnings',
+      'src/cli.ts',
+      'gen',
+      resolve(repo, 'specs/motor_start_stop.json'),
+      '-o',
+      out,
+    ];
+    const r = spawnSync(process.execPath, baseArgs, { cwd: repo, encoding: 'utf8' });
+    assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+    const files = await readdir(out);
+    assert.ok(files.includes('motor_start_stop.xml'), files.join(','));
+    assert.ok(!files.includes('motor_start_stop.st'), '默认不应写 ST');
+
+    const out2 = await newTempDir();
+    try {
+      const r2 = spawnSync(process.execPath, [...baseArgs.slice(0, -1), out2, '--keep-st'], {
+        cwd: repo,
+        encoding: 'utf8',
+      });
+      assert.equal(r2.status, 0, `${r2.stdout}\n${r2.stderr}`);
+      const files2 = await readdir(out2);
+      assert.ok(files2.includes('motor_start_stop.st'), fireMessage(files2));
+    } finally {
+      await rm(out2, { recursive: true, force: true });
+    }
+  } finally {
+    await rm(out, { recursive: true, force: true });
+  }
+});
+
+function fireMessage(files: string[]): string {
+  return files.join(',');
+}

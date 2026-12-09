@@ -62,6 +62,8 @@ export interface GenerateOptions {
   style?: StyleProfile;
   /** 用档案 HMI 地址规划覆盖 spec（显式 opt-in，默认关闭）。 */
   applyHmiFromStyle?: boolean;
+  /** 是否写出 .st 调试文件；默认 true（库/测试）。CLI 默认关闭，只交付 XML。 */
+  emitSt?: boolean;
 }
 
 export interface GenerateResult {
@@ -409,7 +411,7 @@ export async function generateFromSpec(
   }
 
   // ---- 4) 写工程包 ----
-  await writeArtifacts(result, xml, ast, options.style);
+  await writeArtifacts(result, xml, ast, options.style, options.emitSt !== false);
 
   return result;
 }
@@ -443,12 +445,13 @@ async function writeArtifacts(
   xml: string | null,
   ast?: ReturnType<typeof parseWithRecovery>['ast'],
   style?: StyleProfile,
+  emitSt = true,
 ): Promise<void> {
   const spec = result.spec;
   const baseName = spec ? spec.name : basename(result.specPath).replace(/\.json$/i, '');
   await mkdir(result.outDir, { recursive: true });
 
-  if (result.stSource) {
+  if (result.stSource && emitSt) {
     const stPath = resolve(result.outDir, `${baseName}.st`);
     await writeFile(stPath, result.stSource, 'utf8');
     result.stPath = stPath;

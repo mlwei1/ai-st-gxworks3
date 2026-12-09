@@ -1,4 +1,4 @@
-﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿using System;
+﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -51,8 +51,9 @@ internal sealed class MainForm : Form
     private ComboBox specBox;
     private TextBox outDirBox;
     private TextBox requirementBox;
-    private TextBox ioFileBox;
     private TextBox aiOutBox;
+    private CheckBox useIoCheck;
+    private TextBox ioEditorBox;
     private Panel templateCard;
     private Panel aiCard;
 
@@ -79,6 +80,7 @@ internal sealed class MainForm : Form
         BuildUi();
         FillProviders();
         LoadSpecs();
+        LoadIoExample();
         ShowPage(initialPage);
     }
 
@@ -101,6 +103,7 @@ internal sealed class MainForm : Form
 
         pages.Add(BuildAiPage());
         pages.Add(BuildGeneratePage());
+        pages.Add(BuildIoPage());
         pages.Add(BuildToolsPage());
         foreach (Panel page in pages)
         {
@@ -223,7 +226,8 @@ internal sealed class MainForm : Form
 
         AddNav(flow, "AI 模型配置", 0);
         AddNav(flow, "生成程序", 1);
-        AddNav(flow, "检查 / 案例", 2);
+        AddNav(flow, "IO 表", 2);
+        AddNav(flow, "检查 / 案例", 3);
 
         var version = new Label();
         version.Dock = DockStyle.Bottom;
@@ -360,7 +364,7 @@ internal sealed class MainForm : Form
         AddWide(templateBody, templateButtons, ref templateRow);
         flow.Controls.Add(templateCard);
 
-        aiCard = NewCard("AI 自然语言生成", "输入控制需求，可选 IO 表文件。生成 ST + IEC XML。");
+        aiCard = NewCard("AI 自然语言生成", "输入控制需求；IO 表在左侧「IO 表」页编辑。只生成 GX Works3 可导入的 IEC XML。");
         var aiBody = (TableLayoutPanel)aiCard.Tag;
         int aiRow = 0;
         requirementBox = new TextBox();
@@ -369,11 +373,16 @@ internal sealed class MainForm : Form
         requirementBox.ScrollBars = ScrollBars.Vertical;
         requirementBox.Text = "电机启停控制：X0 启动，X1 停止，X2 故障，Y0 输出；故障时立即停止，故障消失后需重新启动。";
         AddWide(aiBody, requirementBox, ref aiRow);
-        ioFileBox = new TextBox();
-        AddField(aiBody, "IO 表（可选）", FileRow(ioFileBox, delegate { BrowseFile(ioFileBox, "文本/CSV|*.txt;*.csv|所有文件|*.*"); }), ref aiRow);
+        useIoCheck = new CheckBox();
+        useIoCheck.Text = "本次生成使用「IO 表」页的内容（推荐先修改示例）";
+        useIoCheck.AutoSize = true;
+        useIoCheck.Checked = true;
+        useIoCheck.ForeColor = Color.FromArgb(55, 65, 81);
+        useIoCheck.Margin = new Padding(0, 4, 0, 4);
+        AddWide(aiBody, useIoCheck, ref aiRow);
         aiOutBox = new TextBox();
-        aiOutBox.Text = Path.Combine("out", "ai_generated.st");
-        AddField(aiBody, "输出 ST", FileRow(aiOutBox, delegate { BrowseSave(aiOutBox, "ST|*.st"); }), ref aiRow);
+        aiOutBox.Text = Path.Combine("out", "ai_generated.xml");
+        AddField(aiBody, "输出 XML", FileRow(aiOutBox, delegate { BrowseSave(aiOutBox, "IEC XML|*.xml"); }), ref aiRow);
         var aiButtons = NewButtonRow();
         var genAi = PrimaryButton("AI 生成", delegate { GenerateAi(); });
         actionButtons.Add(genAi);
@@ -441,6 +450,106 @@ internal sealed class MainForm : Form
 
         page.Controls.Add(flow);
         return page;
+    }
+
+    private Panel BuildIoPage()
+    {
+        var page = NewPage();
+        var flow = NewPageFlow();
+
+        var card = NewCard("IO 表", "复制并修改示例；列格式：地址  名称  类型  说明。支持 TXT / CSV 导入。");
+        var body = (TableLayoutPanel)card.Tag;
+        int row = 0;
+
+        ioEditorBox = new TextBox();
+        ioEditorBox.Multiline = true;
+        ioEditorBox.Height = 330;
+        ioEditorBox.ScrollBars = ScrollBars.Vertical;
+        ioEditorBox.WordWrap = true;
+        ioEditorBox.Font = new Font("Consolas", 9.5F);
+        ioEditorBox.BackColor = Color.FromArgb(252, 252, 253);
+        AddWide(body, ioEditorBox, ref row);
+
+        var buttons = NewButtonRow();
+        var load = SecondaryButton("加载示例", delegate { LoadIoExample(); });
+        var import = SecondaryButton("从文件导入", delegate { ImportIo(); });
+        var save = SecondaryButton("保存到文件", delegate { SaveIo(); });
+        var clear = SecondaryButton("清空", delegate { ioEditorBox.Clear(); });
+        buttons.Controls.Add(load);
+        buttons.Controls.Add(import);
+        buttons.Controls.Add(save);
+        buttons.Controls.Add(clear);
+        AddWide(body, buttons, ref row);
+
+        var help = new Label();
+        help.Text = "X/Y 是八进制（X0~X7、X10…），D/M 是十进制；类型写 BOOL/INT/REAL/TIME。" + Environment.NewLine
+            + "示例地址：X0 启动，X1 停止，X2 故障；Y0 输出。" + Environment.NewLine
+            + "生成 AI 程序时，勾选“使用 IO 表”即可把本页内容交给模型。";
+        help.AutoSize = true;
+        help.ForeColor = Muted;
+        AddWide(body, help, ref row);
+
+        flow.Controls.Add(card);
+        page.Controls.Add(flow);
+        return page;
+    }
+
+    private void LoadIoExample()
+    {
+        string path = Path.Combine(root, "examples", "io_table.txt");
+        try
+        {
+            if (File.Exists(path))
+            {
+                ioEditorBox.Text = File.ReadAllText(path, Encoding.UTF8);
+                return;
+            }
+        }
+        catch { }
+        ioEditorBox.Text = string.Join(Environment.NewLine, new string[] {
+            "# 地址   名称         类型    说明",
+            "X0       bStart       BOOL    启动按钮",
+            "X1       bStop        BOOL    停止按钮",
+            "X2       bFault       BOOL    故障信号",
+            "Y0       bMotor       BOOL    电机输出",
+            ""
+        });
+    }
+
+    private void ImportIo()
+    {
+        using (var dialog = new OpenFileDialog())
+        {
+            dialog.Filter = "IO 表|*.txt;*.csv|所有文件|*.*";
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            try
+            {
+                ioEditorBox.Text = File.ReadAllText(dialog.FileName, Encoding.UTF8);
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "读取失败");
+            }
+        }
+    }
+
+    private void SaveIo()
+    {
+        using (var dialog = new SaveFileDialog())
+        {
+            dialog.Filter = "IO 表|*.txt;*.csv";
+            dialog.FileName = "io_table.txt";
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            try
+            {
+                File.WriteAllText(dialog.FileName, ioEditorBox.Text, new UTF8Encoding(false));
+                statusLabel.Text = "IO 表已保存";
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, ex.Message, "保存失败");
+            }
+        }
     }
 
     private Panel BuildLogPanel()
@@ -777,11 +886,24 @@ internal sealed class MainForm : Form
     {
         string req = requirementBox.Text.Trim();
         if (req.Length == 0) { MessageBox.Show(this, "请输入控制需求。"); return; }
-        string outSt = aiOutBox.Text.Trim();
-        if (outSt.Length == 0) outSt = Path.Combine("out", "ai_generated.st");
-        lastOutputDir = Absolute(Path.GetDirectoryName(outSt) ?? "out");
-        string args = Quote(req) + " -o " + Quote(outSt);
-        if (ioFileBox.Text.Trim().Length > 0) args += " --io " + Quote(ioFileBox.Text.Trim());
+        string outXml = aiOutBox.Text.Trim();
+        if (outXml.Length == 0) outXml = Path.Combine("out", "ai_generated.xml");
+        lastOutputDir = Absolute(Path.GetDirectoryName(outXml) ?? "out");
+        string args = Quote(req) + " -o " + Quote(outXml);
+        if (useIoCheck.Checked)
+        {
+            string ioText = ioEditorBox.Text.Trim();
+            if (ioText.Length == 0)
+            {
+                MessageBox.Show(this, "已勾选“使用 IO 表”，但 IO 表为空。请在「IO 表」页编辑或取消勾选。");
+                return;
+            }
+            string ioDir = Absolute("out");
+            Directory.CreateDirectory(ioDir);
+            string ioPath = Path.Combine(ioDir, "io_table.txt");
+            File.WriteAllText(ioPath, ioEditorBox.Text, Encoding.UTF8);
+            args += " --io " + Quote(ioPath);
+        }
         RunCli("generate", args, null);
     }
 
