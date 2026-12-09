@@ -25,7 +25,7 @@ function validSpec(overrides: Record<string, unknown> = {}): Record<string, unkn
     name: 'demo_spec',
     title: '演示',
     cpu: { series: 'FX5U', model: 'FX5U-32MT/ES' },
-    template: { name: 'motor_start_stop', params: { autoStopSeconds: 10, faultReset: true } },
+    template: { name: 'motor_start_stop', params: { faultReset: 'manual' } },
     io: [
       { device: 'X0', name: 'bStart', type: 'BOOL', comment: '启动' },
       { device: 'X1', name: 'bStop', type: 'BOOL' },

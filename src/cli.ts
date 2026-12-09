@@ -9,6 +9,7 @@
  *   prompt    打印将要使用的系统提示词（调试用）
  */
 
+import { existsSync } from 'node:fs';
 import { readFile, writeFile, mkdir, readdir, stat } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 
@@ -27,6 +28,15 @@ import { emitIecXml } from './emit/iecxml.ts';
 import { generateFromSpec } from './gen/generate.ts';
 import { extractPouBodies } from './pipeline/pou-text.ts';
 import { deliverFromSpec, formatDeliverySummary } from './deliver/index.ts';
+import { analyzeCase, listCases } from './case/index.ts';
+import {
+  benchSpecPaths,
+  evaluateSpecs,
+  evalOutDir,
+  loadResultsFile,
+  resolveSpecPaths,
+  writeEvalReport,
+} from './eval/index.ts';
 import { runMcpServer } from './mcp/server.ts';
 import { parseCompilerErrors } from './gen/compiler-feedback.ts';
 import { listTemplates } from './templates/index.ts';
@@ -1087,6 +1097,151 @@ async function cmdGenerate(args: Args): Promise<number> {
   return errors > 0 ? 1 : 0;
 }
 
+/**
+ * `case analyze|list|show`：回收用户在 GX Works3 里的真实程序并静态分析。
+ * 不做仿真；真机行为用 --field-tests 记录。
+ */
+async function cmdCase(args: Args): Promise<number> {
+  const sub = args._[0] ?? 'analyze';
+  const outDir = typeof args.out === 'string' ? args.out : 'cases';
+
+  if (sub === 'list') {
+    const rows = await listCases(outDir);
+    if (rows.length === 0) {
+      console.log(`案例库为空：${resolve(outDir)}`);
+      return 0;
+    }
+    console.log(`案例库：${resolve(outDir)}（${rows.length} 个）
+`);
+    console.log('ID                                  设备           测试(pass/fail)  静态(err/warn)  名称');
+    for (const r of rows) {
+      console.log(
+        `${r.id.padEnd(35)} ${(r.machine ?? '—').padEnd(14)} ${String(`${r.pass}/${r.fail}`).padEnd(16)} ${String(`${r.errors}/${r.warnings}`).padEnd(15)} ${r.name}`,
+      );
+    }
+    return 0;
+  }
+
+  if (sub === 'show') {
+    const target = args._[1];
+    if (!target) {
+      console.error('用法: ai-st-gxworks3 case show <id|目录> [--out cases]');
+      return 2;
+    }
+    const dir = existsSync(target) ? resolve(target) : resolve(outDir, target);
+    const md = join(dir, 'analysis.md');
+    if (!existsSync(md)) {
+      console.error(`找不到案例分析：${md}`);
+      return 1;
+    }
+    console.log(await readFile(md, 'utf8'));
+    return 0;
+  }
+
+  if (sub !== 'analyze') {
+    console.error(`未知 case 子命令：${sub}
+用法: case analyze|list|show`);
+    return 2;
+  }
+
+  const input = args._[1];
+  if (!input) {
+    console.error(
+      '用法: ai-st-gxworks3 case analyze <file.st|file.xml|目录> [--baseline spec.json|file.st] [--field-tests tests.json] [-o cases]',
+    );
+    return 2;
+  }
+
+  try {
+    const r = await analyzeCase({
+      input,
+      outDir,
+      ...(typeof args.id === 'string' ? { id: args.id } : {}),
+      ...(typeof args.name === 'string' ? { name: args.name } : {}),
+      ...(typeof args.machine === 'string' ? { machine: args.machine } : {}),
+      ...(typeof args.cpu === 'string' ? { cpu: args.cpu } : {}),
+      ...(typeof args['gx-version'] === 'string' ? { gxVersion: args['gx-version'] } : {}),
+      ...(typeof args.operator === 'string' ? { operator: args.operator } : {}),
+      ...(typeof args.notes === 'string' ? { notes: args.notes } : {}),
+      ...(typeof args.baseline === 'string' ? { baseline: args.baseline } : {}),
+      ...(typeof args['field-tests'] === 'string' ? { fieldTests: args['field-tests'] } : {}),
+    });
+    const errors = r.analysis.diagnostics.filter((d) => d.severity === 'error').length;
+    const warnings = r.analysis.diagnostics.filter((d) => d.severity === 'warning').length;
+    console.log(`✓ 案例已归档：${r.caseDir}`);
+    console.log(`  静态检查 : ${errors} error / ${warnings} warning`);
+    console.log(`  L2 安全  : ${r.analysis.safetySkipped ? '跳过（未提供 baseline spec）' : `${r.analysis.safety.length} 项命中`}`);
+    console.log(`  真机测试 : ${r.metadata.fieldTests.length} 条（pass ${r.metadata.fieldTests.filter((t) => t.result === 'pass').length} / fail ${r.metadata.fieldTests.filter((t) => t.result === 'fail').length}）`);
+    console.log(`  习惯候选 : ${r.analysis.baseline?.styleCandidates.candidates.length ?? '—'} 条`);
+    console.log(`  报告     : ${r.analysisMarkdownPath}`);
+    console.log(`  机读     : ${r.analysisJsonPath}`);
+    if (r.candidatesMarkdownPath) console.log(`  候选     : ${r.candidatesMarkdownPath}`);
+    return 0;
+  } catch (e) {
+    console.error(`✖ ${e instanceof Error ? e.message : String(e)}`);
+    return 1;
+  }
+}
+
+/**
+ * `eval [spec...] [--bench] [--out dir] [--results results.json] [--strict]`
+ * 只自动化 L0；L1/L3 从 --results 注入；FTR 在 L2 实现前始终为未测量。
+ */
+async function cmdEval(args: Args): Promise<number> {
+  let specs: string[];
+  try {
+    if (args.bench) {
+      specs = await benchSpecPaths();
+    } else {
+      const inputs = args._.filter((x): x is string => typeof x === 'string');
+      if (inputs.length === 0) {
+        console.error(
+          '用法: ai-st-gxworks3 eval <spec.json|目录>... [--bench] [-o outdir] [--results results.json] [--strict]',
+        );
+        return 2;
+      }
+      specs = await resolveSpecPaths(inputs);
+    }
+  } catch (e) {
+    console.error(`✖ ${e instanceof Error ? e.message : String(e)}`);
+    return 2;
+  }
+
+  const outDir = evalOutDir(typeof args.out === 'string' ? args.out : undefined);
+  let results;
+  try {
+    results =
+      typeof args.results === 'string' ? await loadResultsFile(resolve(args.results)) : undefined;
+  } catch (e) {
+    console.error(`✖ ${e instanceof Error ? e.message : String(e)}`);
+    return 2;
+  }
+
+  const report = await evaluateSpecs(specs, {
+    outDir,
+    results,
+    strict: args.strict === true,
+  });
+  const paths = await writeEvalReport(report, outDir);
+  const s = report.summary;
+  const pct = s.total ? Math.round((s.l0Pass / s.total) * 1000) / 10 : 0;
+  console.log(`评测完成：L0 ${s.l0Pass}/${s.total} 通过（${pct}%）`);
+  console.log(`  首轮 L0 : ${s.firstPassL0}/${s.total}（不是 FTR）`);
+  console.log(`  L2 安全 : ${s.l2Pass}/${s.total} 通过`);
+  const metric = (m: {status: string; value?: number}) =>
+    m.status === 'not-measured' ? '未测量' : `${Math.round((m.value ?? 0) * 1000) / 10}%`;
+  console.log(`  CPR(L1) : ${metric(s.cpr)}`);
+  console.log(`  BPR(L3) : ${metric(s.bpr)}`);
+  console.log(`  FTR     : ${metric(s.ftr)}`);
+  console.log(`  报告    : ${paths.markdown}`);
+  console.log(`  机读    : ${paths.json}`);
+  if (s.l0Fail > 0 || s.l2Fail > 0) {
+    console.error(`✖ L0 失败 ${s.l0Fail} 个，L2 安全失败 ${s.l2Fail} 个`);
+    return 1;
+  }
+  return 0;
+}
+
 function cmdPrompt(args: Args): void {
   const target = (args.target as 'FX5U' | 'iQ-R') ?? 'FX5U';
   console.log(buildSystemPrompt(target));
@@ -1104,6 +1259,9 @@ function usage(): void {
   ai-st-gxworks3 gen <spec.json>              ★ Spec → 模板生成 ST + IEC XML 工程包
   ai-st-gxworks3 sim <scenario.json>           ★ 仿真场景校验 + 半自动断言（观测文件）
   ai-st-gxworks3 deliver <spec.json>          ★ 交付工程包（报告 + 追溯矩阵 + SHA256）
+  ai-st-gxworks3 eval [spec...]               ★ 评测 L0 并输出 eval.json/eval.md（--bench 跑基准）
+  ai-st-gxworks3 case analyze <input>         ★ 回收用户 ST/XML 案例：静态检查+差异+习惯候选
+  ai-st-gxworks3 case list|show <id>          案例库列表/查看
   ai-st-gxworks3 mcp                          启动 MCP Server（stdio，供 AI Agent 调用）
   ai-st-gxworks3 build-xml <file.st>          生成 IEC 61131-10 XML（可直接导入 GX Works3）
   ai-st-gxworks3 build-text <file.st>          生成 ST 文本 + 标签 CSV（备选通道）
@@ -1120,6 +1278,15 @@ function usage(): void {
   --name <name>          工程名（写入 CSV 第 1 行）
   --io <file>            IO 分配表文件
   --vars <file>          已有变量清单文件
+  --bench                eval：跑 bench/b_*.json 基准集
+  --results <json>       eval：注入 L1 编译 / L3 行为 / MRO 结果
+  --strict               eval：任一 warning 也判 L0 失败
+  --baseline <file>      case：对比生成物（spec.json 或 .st/.xml）
+  --field-tests <json>   case：真机测试记录（含 evidence 路径）
+  --machine <text>       case：设备/机台
+  --operator <text>      case：提供人
+  --gx-version <text>    case：GX Works3 版本
+  --notes <text>         case：备注
 
 示例:
   ai-st-gxworks3 check program.st
@@ -1166,6 +1333,12 @@ async function main(): Promise<void> {
       break;
     case 'deliver':
       code = await cmdDeliver(cmdArgs);
+      break;
+    case 'eval':
+      code = await cmdEval(cmdArgs);
+      break;
+    case 'case':
+      code = await cmdCase(cmdArgs);
       break;
     case 'mcp':
       code = await cmdMcp();

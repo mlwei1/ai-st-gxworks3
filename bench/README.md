@@ -25,4 +25,5 @@ node --experimental-strip-types --no-warnings --test test/benchmark.test.ts
 copy templates\FX5U_ST_Template.gx3 %TEMP%\run.gx3
 ```
 
-> 基准只校验"能生成 + 本地检查通过 + XML 结构合法"；GX Works3 编译器结论仍需真机导入验证。
+> 基准校验"能生成 + 本地检查通过 + 语义完整性（无全局/局部重名、无恒真/恒假条件、无裸软元件）+ XML 结构合法"；
+> GX Works3 编译器结论仍需真机导入验证。

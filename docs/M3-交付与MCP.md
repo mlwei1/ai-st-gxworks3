@@ -94,6 +94,7 @@ node --experimental-strip-types --no-warnings src/cli.ts mcp
 | `st_build_xml` | ST 文件 → IEC XML + 标签 CSV | `path`（可选 `outDir`、`projectName`） |
 | `sim_validate` | 仿真场景校验 + 观测文件断言 | `scenarioPath`（可选 `observedPath`） |
 | `deliver` | 生成交付工程包 | `specPath`（可选 `outDir`、`simReportPath`、`nativeEvidencePaths`） |
+| `spec_eval` | L0+语义+L2 评测（可注入 L1/L3/MRO） | `specPath`（可选 `outDir`、`results`） |
 
 ### 在 Agent 里挂载（示例）
 
@@ -134,7 +135,7 @@ node --experimental-strip-types --no-warnings src/cli.ts mcp
 ## 3. 测试与 CI
 
 - `test/deliver.test.ts`：交付包结构、追溯矩阵、SHA256、仿真证据归档、非法 spec FAIL 报告；
-- `test/mcp.test.ts`：stdio 握手、工具清单（5 个）、`st_check` 调用、未知工具错误码；
+- `test/mcp.test.ts`：stdio 握手、工具清单（6 个）、`st_check` 调用、未知工具错误码；
 - GitHub Actions：`.github/workflows/ci.yml`，Node 22 下跑全量 `npm test`。
 
 ---

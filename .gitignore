@@ -5,3 +5,11 @@ dist/
 Thumbs.db
 tools/.cache/
 docs/RAG/extracted/
+
+# eval 产物
+out/eval/
+out/ci-eval/
+out/eval-*/
+
+# 用户案例库（可能含客户代码，默认不入库）
+cases/

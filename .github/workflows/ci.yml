@@ -32,3 +32,6 @@ jobs:
 
       - name: Generate delivery package smoke test
         run: node --experimental-strip-types --no-warnings src/cli.ts deliver specs/motor_start_stop.json -o out/ci-deliver
+
+      - name: Eval bench (L0 + semantic integrity)
+        run: node --experimental-strip-types --no-warnings src/cli.ts eval --bench -o out/ci-eval

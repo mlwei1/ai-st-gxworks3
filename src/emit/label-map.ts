@@ -60,12 +60,18 @@ export function buildGlobalLabelPlan(
   spec: RequirementSpec,
   language?: LabelLanguage,
   style?: StyleProfile,
+  /** 程序中已存在的局部变量名；全局标签不得与之同名（避免遮蔽输入）。 */
+  reservedNames?: Iterable<string>,
 ): GlobalLabelPlan {
   const lang: LabelLanguage = language ?? spec.labels?.language ?? 'en';
   const zh = lang === 'zh';
   const labels: IecVar[] = [];
   const deviceToLabel = new Map<string, string>();
   const used = new Set<string>();
+  for (const name of reservedNames ?? []) {
+    const trimmed = String(name).trim();
+    if (trimmed) used.add(trimmed);
+  }
   // 用户习惯档案里的标签名覆盖（device → 用户习惯叫法）
   const overrideRaw = style?.labels?.names ?? {};
   const overrides = new Map<string, string>();

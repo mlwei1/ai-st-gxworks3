@@ -15,6 +15,7 @@
  */
 
 import { createInterface } from 'node:readline';
+import { join } from 'node:path';
 
 import { buildXmlFromStFile } from '../pipeline/build.ts';
 import { deliverFromSpec } from '../deliver/index.ts';
@@ -22,6 +23,7 @@ import { generateFromSpec } from '../gen/generate.ts';
 import { runScenarioWithObservations, validateScenario } from '../sim/index.ts';
 import { analyzeST } from '../dialect/analyzer.ts';
 import { parseWithRecovery } from '../dialect/recovery.ts';
+import { evaluateSpecs, writeEvalReport, type EvalResultsInput } from '../eval/index.ts';
 
 export const MCP_SERVER_INFO = { name: 'ai-st-gxworks3', version: '0.1.0' };
 
@@ -69,6 +71,24 @@ export const MCP_TOOLS: McpTool[] = [
       scenarioPath: { type: 'string', description: '场景 JSON 路径' },
       observedPath: { type: 'string', description: '观测 JSON 路径（可选；缺省只校验场景）' },
     }, ['scenarioPath']),
+  },
+  {
+    name: 'spec_eval',
+    description: '对 spec 执行 L0+语义+L2 安全评测；可选注入 L1/L3/MRO，返回 summary 与逐项问题。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        specPath: { type: 'string', description: 'spec JSON 路径' },
+        outDir: { type: 'string', description: '评测输出目录（可选）' },
+        results: {
+          type: 'object',
+          description: '可选：{ compiles, sims, mroMinutes }，格式见 docs/评测与指标.md',
+          additionalProperties: true,
+        },
+      },
+      required: ['specPath'],
+      additionalProperties: false,
+    },
   },
   {
     name: 'deliver',
@@ -186,6 +206,20 @@ async function callTool(name: string, args: Record<string, unknown>): Promise<un
       const observedRaw = JSON.parse(await readFile(String(args.observedPath), 'utf8'));
       const r = runScenarioWithObservations(scenario, observedRaw);
       return textResult(JSON.stringify({ ok: r.ok, report: r }, null, 2), !r.ok);
+    }
+    case 'spec_eval': {
+      const outDir = args.outDir ? String(args.outDir) : join('out', 'eval-mcp');
+      const results =
+        args.results && typeof args.results === 'object' && !Array.isArray(args.results)
+          ? (args.results as EvalResultsInput)
+          : undefined;
+      const report = await evaluateSpecs([String(args.specPath ?? '')], { outDir, results });
+      const paths = await writeEvalReport(report, outDir);
+      const ok = report.summary.l0Fail === 0 && report.summary.l2Fail === 0;
+      return textResult(
+        JSON.stringify({ ok, summary: report.summary, case: report.cases[0], report: paths }, null, 2),
+        !ok,
+      );
     }
     case 'deliver': {
       const r = await deliverFromSpec({

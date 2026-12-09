@@ -74,7 +74,7 @@ test('mcp: initialize → tools/list → st_check → shutdown', async () => {
     server.send({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
     const list = JSON.parse(await server.next()) as { result: { tools: Array<{ name: string; inputSchema: unknown }> } };
     const names = list.result.tools.map((t) => t.name).sort();
-    assert.deepEqual(names, ['deliver', 'sim_validate', 'spec_generate', 'st_build_xml', 'st_check']);
+    assert.deepEqual(names, ['deliver', 'sim_validate', 'spec_eval', 'spec_generate', 'st_build_xml', 'st_check']);
     for (const tool of list.result.tools) assert.ok(tool.inputSchema);
 
     server.send({
@@ -88,6 +88,23 @@ test('mcp: initialize → tools/list → st_check → shutdown', async () => {
     };
     const payload = JSON.parse(call.result.content[0].text) as { ok: boolean; errorCount: number };
     assert.equal(payload.ok, true);
+
+    server.send({
+      jsonrpc: '2.0',
+      id: 4,
+      method: 'tools/call',
+      params: { name: 'spec_eval', arguments: { specPath: 'specs/motor_start_stop.json' } },
+    });
+    const evalCall = JSON.parse(await server.next()) as {
+      result: { content: Array<{ type: string; text: string }>; isError?: boolean };
+    };
+    const evalPayload = JSON.parse(evalCall.result.content[0].text) as {
+      ok: boolean;
+      summary: { l0Pass: number; l2Pass: number };
+    };
+    assert.equal(evalPayload.ok, true);
+    assert.equal(evalPayload.summary.l0Pass, 1);
+    assert.equal(evalPayload.summary.l2Pass, 1);
     assert.equal(payload.errorCount, 0);
 
     server.send({ jsonrpc: '2.0', id: 4, method: 'shutdown' });

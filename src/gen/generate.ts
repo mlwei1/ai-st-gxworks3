@@ -21,7 +21,8 @@ import {
   type RequirementSpec,
   type SpecDiagnostic,
 } from '../spec/index.ts';
-import { mergeParams, requireTemplate } from '../templates/index.ts';
+import { mergeParams, requireTemplate, getTemplate } from '../templates/index.ts';
+import { validateTemplateParams } from '../templates/validate.ts';
 import { parseWithRecovery } from '../dialect/recovery.ts';
 import { analyzeST, type Diagnostic } from '../dialect/analyzer.ts';
 import { astToIecProject } from '../emit/iec-project.ts';
@@ -173,12 +174,33 @@ export async function generateFromSpec(
     spec.labels = { ...(spec.labels ?? {}), language: options.labelLanguage };
   }
   result.templateName = spec.template.name;
+
+  // 模板参数契约：未知参数/类型错误必须失败，不能静默按默认值生成
+  let templateParamInvalid = false;
+  if (spec.template.name !== 'step_sequence') {
+    const template = getTemplate(spec.template.name);
+    if (template) {
+      const issues = validateTemplateParams(template, spec.template.params ?? {});
+      for (const issue of issues) {
+        const severity = issue.code === 'TEMPLATE_PARAM_UNKNOWN' ? 'warning' : 'error';
+        result.diagnostics.push({
+          severity,
+          code: severity === 'error' ? 'GEN_E_TEMPLATE_PARAM' : 'GEN_W_TEMPLATE_PARAM',
+          message: issue.message,
+        });
+        if (severity === 'error') templateParamInvalid = true;
+      }
+    }
+  }
   result.outDir = options.outDir ? resolve(options.outDir) : defaultOutDir(spec);
   await mkdir(result.outDir, { recursive: true });
 
   // ---- 1) 生成 ST：模板优先；失败/编译错误回灌时走 LLM 兜底 ----
-  const llmEnabled = options.useLlm === true || typeof options.llmGenerate === 'function';
+  const llmEnabled =
+    !templateParamInvalid &&
+    (options.useLlm === true || typeof options.llmGenerate === 'function');
   const tryTemplate = (): { ok: true; source: string } | { ok: false; error: string } => {
+    if (templateParamInvalid) return { ok: false, error: '模板参数不符合契约' };
     try {
       const template = requireTemplate(spec.template.name);
       const params = mergeParams(template, spec.template.params ?? {});
@@ -299,8 +321,21 @@ export async function generateFromSpec(
 
   // 全局标签：把程序正文里的软元件地址替换成标签名（可读性），
   // 并在 ST 文件头插入 VAR_GLOBAL 块（便于单独 check/build-xml）。
-  const labelPlan = buildGlobalLabelPlan(spec, options.labelLanguage, options.style);
-  if (labelPlan.labels.length > 0 && !/\bVAR_GLOBAL\b/.test(stSource)) {
+  const hasGlobalBlock = /\bVAR_GLOBAL\b/.test(stSource);
+  // 局部变量名必须预留，否则 X2 → bFault 会与模板里的 bFault 撞名并遮蔽输入
+  const reservedNames = new Set<string>();
+  if (!hasGlobalBlock) {
+    for (const pou of parseWithRecovery(stSource).ast.pous) {
+      for (const v of pou.vars) reservedNames.add(v.name);
+    }
+  }
+  const labelPlan = buildGlobalLabelPlan(
+    spec,
+    options.labelLanguage,
+    options.style,
+    reservedNames,
+  );
+  if (labelPlan.labels.length > 0 && !hasGlobalBlock) {
     stSource = renameDevicesToLabels(stSource, labelPlan.deviceToLabel);
     stSource = prependGlobalVarBlock(stSource, labelPlan.labels);
   }
@@ -313,6 +348,16 @@ export async function generateFromSpec(
       result.warnings.push(
         `未被程序引用的全局标签：${unused.map((l) => `${l.name}(${l.address})`).join('、')}` +
           `；检查 spec.io 是否只定义了标签而未接线`,
+      );
+    }
+  }
+  // 裸软元件审计：标签化之后仍出现的 X/Y/M/D… 说明该地址没有 spec.io 绑定
+  if (labelPlan.labels.length > 0) {
+    const unbound = findUnboundDevices(stSource, labelPlan.deviceToLabel);
+    if (unbound.length > 0) {
+      result.warnings.push(
+        `程序正文含未绑定全局标签的软元件：${unbound.join('、')}；` +
+          `请在 spec.io 中补充定义，否则 GX 导入后只能看到裸地址`,
       );
     }
   }
@@ -367,6 +412,29 @@ export async function generateFromSpec(
   await writeArtifacts(result, xml, ast, options.style);
 
   return result;
+}
+
+/** 去掉注释/字符串/VAR_GLOBAL 块，避免把说明文字里的地址当成引用。 */
+function codeBody(source: string): string {
+  return source
+    .replace(/\bVAR_GLOBAL\b[\s\S]*?\bEND_VAR\b/g, ' ')
+    .replace(/\(\*[\s\S]*?\*\)/g, ' ')
+    .replace(/\/\/[^\n\r]*/g, ' ')
+    .replace(/'(?:[^']|'')*'/g, "''")
+    .replace(/"(?:[^"]|"")*"/g, '""');
+}
+
+/** 找出正文中仍然存在、但没有对应全局标签的软元件地址。 */
+function findUnboundDevices(source: string, deviceToLabel: Map<string, string>): string[] {
+  const bound = new Set([...deviceToLabel.keys()].map((d) => d.toUpperCase()));
+  // SM/SD 是系统继电器/寄存器，不需要（也不应）绑定用户全局标签，故不审计。
+  const re = /(?<![A-Za-z0-9_.])(X|Y|M|L|B|S|T|C|D|W|R|Z)\d+(?![0-9])/gi;
+  const found = new Set<string>();
+  for (const match of codeBody(source).matchAll(re)) {
+    const device = match[0].toUpperCase();
+    if (!bound.has(device)) found.add(device);
+  }
+  return [...found].sort();
 }
 
 /** 写出 ST / XML / 标签 CSV / manifest / diagnostics。 */

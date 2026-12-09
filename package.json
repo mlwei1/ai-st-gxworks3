@@ -1,6 +1,6 @@
 {
   "name": "ai-st-gxworks3",
-  "version": "0.8.0",
+  "version": "0.8.3",
   "private": true,
   "description": "AI 驱动的三菱 GX Works3 ST 语言代码生成与校验工具（FX5U / iQ-F）",
   "type": "module",
@@ -16,6 +16,7 @@
     "check": "node --experimental-strip-types --no-warnings src/cli.ts check",
     "deliver": "node --experimental-strip-types --no-warnings src/cli.ts deliver",
     "mcp": "node --experimental-strip-types --no-warnings src/cli.ts mcp",
+    "eval": "node --experimental-strip-types --no-warnings src/cli.ts eval --bench",
     "build-xml": "node --experimental-strip-types --no-warnings src/cli.ts build-xml"
   },
   "keywords": [

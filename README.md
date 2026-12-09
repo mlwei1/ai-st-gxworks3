@@ -6,8 +6,8 @@ AI 驱动的三菱 PLC **GX Works3 ST** 代码生成、校验与编程习惯沉�
 变成可直接导入 GX Works3 的 **ST 源码 + IEC 61131-10 XML**，导入前先做语法与三菱方言静态检查，
 导入后由 GX Works3 `全部转换` 验证。
 
-- 当前版本：**v0.8.0**
-- 测试：**297/297 通过**
+- 当前版本：**v0.8.3**
+- 测试：**321/321 通过**
 - 零运行时依赖（Node 22 原生 TypeScript 类型剥离 + `node:test`）
 
 > 说明：仿真不作为主线。PLC 程序的价值在**连设备后监视**，本项目暂停了 GX Simulator3 自动化投入，
@@ -15,8 +15,8 @@ AI 驱动的三菱 PLC **GX Works3 ST** 代码生成、校验与编程习惯沉�
 
 **仓库**：[GitHub（主）](https://github.com/mlwei1/ai-st-gxworks3) · [Gitee 镜像](https://gitee.com/mlwei1/ai-st-gxworks3)
 
-![version](https://img.shields.io/badge/version-0.8.0-2563eb)
-![tests](https://img.shields.io/badge/tests-297%2F297-059669)
+![version](https://img.shields.io/badge/version-0.8.3-2563eb)
+![tests](https://img.shields.io/badge/tests-321%2F321-059669)
 ![license](https://img.shields.io/badge/license-MIT-7c3aed)
 ![platform](https://img.shields.io/badge/platform-FX5U%20%2F%20GX%20Works3-0891b2)
 
@@ -164,14 +164,17 @@ GX Works3 虽不能读工程文件，但支持导入 IEC 61131-10 XML：程序�
 |---|---|
 | ST 前端 | 词法/语法（一次报告全部错误）/分析器；中文标识符支持 |
 | 三菱方言检查 | 设备范围、类型、指令白名单、FB 形参、跨品牌写法拦截 |
+| 语义完整性 | 全局/局部同名、恒真/恒假条件、模板参数契约、裸软元件审计 |
 | Spec 生成 | 12 个模板：电机启停/延时/正反转互锁/多步定时/计数/状态机/模拟量/报警首出/定位/温控/MODBUS/串口 |
 | 步进程序 | `sequence` → `nStep + CASE`，分支/延时/动作；工业版含六模式与气缸 FB |
-| 全局标签 | XML GlobalVars（地址+注释）；ST 正文使用标签名，无裸软元件 |
+| 全局标签 | XML GlobalVars（地址+注释）；ST 正文使用标签名；生成后审计未绑定软元件 |
 | 中文标签 | 全局/局部/FB 形参中文，类型前缀 b/n/t/x；可切英文 |
 | 编程习惯档案 | 多级合并、diff 候选提取、adopt、check-spec、LLM 注入 |
 | HMI/报警表 | 自动导出 `hmi_map.csv` / `alarm_map.csv`（UTF-8 BOM） |
 | 停止序列 | 安全规则校验；`stopSequence: []` 自动生成（缩回→松夹→全关） |
-| 交付/MCP | `deliver` 报告+追溯+SHA256；`mcp` 5 个工具 |
+| 交付/MCP | `deliver` 报告+追溯+SHA256；`mcp` 6 个工具（含 `spec_eval`） |
+| 评测/指标 | `eval`：L0+语义+L2 静态安全；CPR/BPR/MRO 可注入；FTR 仅在 L1+L3 齐全时计算 |
+| 用户案例回收 | `case analyze`：GX 导出的 XML/ST → 静态检查 + baseline 差异 + 习惯候选 + 真机记录归档 |
 | LLM 兜底 | `--llm`，支持 GX 编译错误回灌重生成 |
 
 ---
@@ -194,6 +197,9 @@ node --experimental-strip-types --no-warnings src/cli.ts <命令> [参数]
 | `generate "<需求>" [--io io.txt] [--style p.json]` | AI 生成 ST（需 LLM 环境变量） |
 | `generate ... --llm --compiler-errors errors.json` | 带 GX 编译错误重新生成 |
 | `deliver <spec.json> [-o outdir]` | 交付包（报告/追溯/SHA256） |
+| `eval [spec...] [--bench]` | 评测 L0 + 语义 + L2 静态安全；输出 `eval.json` / `eval.md`（L1/L3 可注入） |
+| `case analyze <input>` | 回收用户 ST/IEC XML 案例；输出静态分析、baseline 差异、习惯候选、真机证据包 |
+| `case list|show` | 案例库列表 / 查看分析报告 |
 | `mcp` | 启动 MCP Server（stdio） |
 | `style <子命令>` | 编程习惯档案管理与候选提取 |
 | `prompt` | 打印系统提示词（调试） |
@@ -259,13 +265,16 @@ src/
 ├── style/          编程习惯档案：合并/校验/候选提取/adopt/停止序列/提示词
 ├── deliver/        交付包（报告/追溯/SHA256）
 ├── mcp/            内置 MCP Server
+├── eval/           评测与指标（L0+L2 自动化 / L1/L3 注入 / eval.json）
+├── case/           用户案例回收：IEC XML→ST、分析、证据归档
 └── cli.ts          命令行入口
 
 specs/              需求 Spec 示例（标准/工业/定位/温控/通信）
 profiles/           编程习惯档案（个人/公司/项目 + 提问清单 + 速查表）
+cases/              用户案例库（运行时生成；含输入/证据/SHA256）
 templates/          FX5U_ST_Template.gx3（纯 ST 模板工程）
 docs/               设计文档、导入指南、RAG、证据
-test/               node:test（297 用例）
+test/               node:test（321 用例）
 tools/              demo 与维护脚本
 ```
 
@@ -277,7 +286,9 @@ tools/              demo 与维护脚本
 
 | 项 | 结果 |
 |---|---|
-| 单元/集成测试 | **297/297 通过**（`npm test`） |
+| 单元/集成测试 | **321/321 通过**（`npm test`） |
+| 语义完整性 | 全局/局部重名、`A AND NOT A` 恒假条件、模板参数类型、未绑定软元件均有检查与回归 |
+| 评测入口 | `eval --bench`：8/8 L0 + 8/8 L2 通过；CPR/BPR/MRO 无数据时明确 `not-measured`；FTR 仅在有 L1+L3 时计算 |
 | GX Works3 XML 导入 + 全部转换 | 标准模板、工业 v2、FB、中文标签、自动停止序列均 `Error:0`（证据见 `docs/evidence/M4/`） |
 | 工业程序 | robot_transfer_steps_v2：六模式/气缸 FB/报警冻结/停止序列/HMI 地址；启动/停止支持物理按钮与 HMI 并联 |
 | 习惯档案闭环 | 单用户闭环、多用户多级（demo 脚本实际运行通过） |
@@ -294,8 +305,10 @@ tools/              demo 与维护脚本
 
 - **仅 FX5U 系统验证**；FX5UJ/iQ-R 差异未系统验证；
 - **仅 ST**，不生成图形程序；不写 `.gx3`、不下载 PLC；
-- **编译级验证**：GX 侧只验证到导入+全部转换，未做真机运行/时序验证；
-- 仿真自动化已暂停（用户明确：连设备监视才有价值）；
+- **编译级验证**：GX 侧只验证到导入+全部转换；真机运行/时序由用户填 `field-tests.json`，
+  工具不做仿真、不生成观测值；
+- **仿真不作为验证依据**（用户明确：PLC 程序要连设备监视/真机测试才有价值）；
+- **用户案例回收**：GX 导出 IEC 61131-10 XML 或 ST 文本 → `case analyze`；`.gx3` 二进制不解析；
 - 工业程序的报警/停止/HMI 语义需按具体设备评审，工具只保证结构与静态规则；
 - 非标逻辑依赖 LLM 时，仍需人工评审与 GX 编译确认。
 
@@ -311,6 +324,8 @@ tools/              demo 与维护脚本
 - 演示：[docs/演示-习惯沉淀闭环.md](docs/演示-习惯沉淀闭环.md)、[docs/演示-多用户档案.md](docs/演示-多用户档案.md)
 - 步进/定位/温控/MODBUS/串口：[docs/ST步进程序.md](docs/ST步进程序.md)、[docs/定位模板.md](docs/定位模板.md)、[docs/温度模板.md](docs/温度模板.md)、[docs/Modbus模板.md](docs/Modbus模板.md)、[docs/串口模板.md](docs/串口模板.md)
 - 交付/MCP：[docs/M3-交付与MCP.md](docs/M3-交付与MCP.md)
+- 评测与指标：[docs/评测与指标.md](docs/评测与指标.md)
+- 用户案例回收：[docs/用户案例回收与分析.md](docs/用户案例回收与分析.md)
 - 变更记录：[CHANGELOG.md](CHANGELOG.md)
 
 ---
@@ -318,7 +333,7 @@ tools/              demo 与维护脚本
 ## 开发
 
 ```bash
-npm test                 # 297 个测试
+npm test                 # 321 个测试
 npm start -- gen specs/motor_start_stop.json -o ./out
 ```
 

@@ -224,6 +224,16 @@ export class Analyzer {
           '同一 POU 内变量名必须唯一',
         );
       }
+      if (this.globalScope.vars.has(v.name)) {
+        this.add(
+          'warning',
+          'W011',
+          `局部变量 '${v.name}' 与全局标签同名，会遮蔽全局标签`,
+          v.loc,
+          pou.name,
+          '改名（如加 Latch/Suffix），或删除局部声明；GX Works3 中同名局部变量会优先于全局标签，容易读错输入',
+        );
+      }
       this.scope.vars.set(v.name, v);
       this.checkVarDeclaration(v.name, v.typeName, v.address, v.constant, v.loc, pou.name);
       this.checkInitializer(v, pou);
@@ -552,6 +562,22 @@ export class Analyzer {
     expr: Extract<Expression, { kind: 'binary' }>,
     pou: POU,
   ): void {
+    const op = expr.op.toUpperCase();
+    if (op === 'AND' || op === 'OR') {
+      if (isNegationPair(expr.left, expr.right)) {
+        this.add(
+          'warning',
+          'W012',
+          op === 'AND'
+            ? '条件恒为 FALSE：同一表达式同时被 AND 与其取反'
+            : '条件恒为 TRUE：同一表达式同时被 OR 与其取反',
+          expr.loc,
+          pou.name,
+          '检查是否把「故障锁存」和「故障输入」写成了同一个变量；两者应使用不同名称',
+        );
+      }
+    }
+
     const lt = this.inferType(expr.left);
     const rt = this.inferType(expr.right);
     if (!lt || !rt) return;
@@ -1034,6 +1060,65 @@ export class Analyzer {
       );
     }
   }
+}
+
+/** 去掉多余括号，便于比较 AND/OR 两侧是否同一表达式。 */
+function unwrapParens(expr: Expression): Expression {
+  let current = expr;
+  while (current.kind === 'paren') current = current.inner;
+  return current;
+}
+
+/**
+ * 表达式结构键；返回 null 表示不参与恒真/恒假判断（如函数调用可能有副作用）。
+ */
+function expressionKey(expr: Expression): string | null {
+  const e = unwrapParens(expr);
+  switch (e.kind) {
+    case 'identifier':
+      return `id:${e.name}`;
+    case 'device':
+      return `dev:${e.text.toUpperCase()}`;
+    case 'literal':
+      return `lit:${e.literalType}:${e.value}`;
+    case 'member': {
+      const object = expressionKey(e.object);
+      return object ? `member:${object}.${e.member}` : null;
+    }
+    case 'index': {
+      const object = expressionKey(e.object);
+      const index = expressionKey(e.index);
+      return object && index ? `index:${object}[${index}]` : null;
+    }
+    case 'unary': {
+      const operand = expressionKey(e.operand);
+      return operand ? `unary:${e.op.toUpperCase()}:${operand}` : null;
+    }
+    case 'binary': {
+      const left = expressionKey(e.left);
+      const right = expressionKey(e.right);
+      return left && right ? `binary:${e.op.toUpperCase()}:${left}:${right}` : null;
+    }
+    default:
+      return null;
+  }
+}
+
+/** `A` 与 `NOT A` 的任意左右组合。 */
+function isNegationPair(left: Expression, right: Expression): boolean {
+  const l = unwrapParens(left);
+  const r = unwrapParens(right);
+  if (l.kind === 'unary' && l.op.toUpperCase() === 'NOT') {
+    const a = expressionKey(l.operand);
+    const b = expressionKey(r);
+    return a !== null && a === b;
+  }
+  if (r.kind === 'unary' && r.op.toUpperCase() === 'NOT') {
+    const a = expressionKey(r.operand);
+    const b = expressionKey(l);
+    return a !== null && a === b;
+  }
+  return false;
 }
 
 /** 类型加宽（FX5：整数只有 INT/DINT，浮点只有 REAL）。 */

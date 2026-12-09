@@ -1,5 +1,77 @@
 # CHANGELOG
 
+## 0.8.3（2026-11-15）——用户案例回收与分析
+
+### 新增
+
+- `case analyze <file.st|file.xml|目录>`：回收用户在 GX Works3/真机上的真实程序。
+  - IEC 61131-10 XML → ST 还原（GlobalVars、Program/FunctionBlock/Function、Vars、ST 正文）；
+  - 静态检查（语法/方言/W011/W012）、代码画像（POU/标签/软元件/FB/定时器/命名前缀）；
+  - 有 baseline spec 时执行 L2 急停/输出驱动检查，并提取习惯候选；
+  - 真机测试记录 `--field-tests`：pass/fail、expected/actual、evidence 复制与 SHA256；
+  - 案例包 `case.json` / `actual.st` / `analysis.json` / `analysis.md` / `style_candidates.*`。
+- `case list` / `case show`：本地案例库。
+- `docs/用户案例回收与分析.md`：XML/ST 回收通道、field-tests 格式、习惯回注、边界。
+- `src/case/xml.ts` + `src/case/index.ts`；测试新增 XML 还原与案例包 6 个用例。
+
+### 明确不做
+
+- 不做仿真：PLC 行为必须在真机上验证；工具只记录测试结果与证据，不生成观测。
+- 不解析 `.gx3` 二进制；必须先导出 IEC XML 或 ST 文本。
+
+### 验证
+
+- 测试 321/321 通过；
+- 示例：`case analyze <motor.xml> --baseline specs/motor_start_stop.json --field-tests tests.json`
+  生成完整案例包，证据路径被复制并改写为 `evidence/...`。
+
+## 0.8.2（2026-11-15）——评测与指标入口（eval）
+
+### 新增
+
+- `eval` 命令：对 spec 批次执行 L0 评测（生成 + 语法/方言 + 语义完整性 + 产物齐全 + 确定性），
+  输出 `eval.json` / `eval.md` 和逐 spec 生成产物。
+- `--bench`：直接跑 `bench/b_*.json`；`--strict`：任一 warning 也判 L0 失败。
+- `--results <json>`：注入 L1 编译、L3 行为用例、MRO 人工计时；按 `spec.name`/文件名匹配。
+- L2 静态安全子集：急停未引用、输出未驱动、输出粘死（含定位/通信指令位置参数）自动判定。
+- 指标诚实标记：CPR/BPR/MRO 可为 `measured/partial/not-measured`；FTR 只在 L1+L3 齐全时计算，
+  缺层写“未测量”，并明确“首轮 L0 不是 FTR”。
+- MCP 新增 `spec_eval` 工具（6 个）；Agent 可直接查询 spec 的 L0/L2 与注入后的 L1/L3 指标。
+- CI 新增 `eval --bench` 步骤；`npm run eval` 可本地跑基准。
+- 文档：`docs/评测与指标.md`（口径、用法、results 格式、当前边界）。
+
+### 验证
+
+- 测试 315/315 通过（新增 `test/eval.test.ts` 4 个、`test/safety.test.ts` 5 个用例）；
+- `eval --bench`：8/8 L0、8/8 L2 通过，确定性通过；无 L1/L3 数据时 FTR 显示未测量。
+
+## 0.8.1（2026-11-15）——语义完整性与模板参数契约
+
+### 修复
+
+- `motor_start_stop`：全局故障输入 `bFault`(X2) 与模板局部锁存 `bFault` 撞名，导致生成
+  `IF bFault AND NOT bFault` 恒假、X2 从未被读取；局部锁存改名为 `bFaultLatch`。
+- 全局标签规划预留程序中已有的局部变量名（`bFault` → `bFault2`），避免设备替换时遮蔽输入。
+- 复位按钮 X3 改为可选：spec.io 没有第 4 个 X 时不再凭空引用 X3（消除裸软元件）。
+- `specs/motor_start_stop.json`：`faultReset: true` 改为 `"manual"`，移除未实现的自动停止参数/变量；
+  停止按钮注释改为常开，并注明常闭接线需外部反相。
+
+### 新增检查
+
+- 方言检查 W011：局部变量与全局标签同名（遮蔽风险）。
+- 方言检查 W012：`A AND NOT A` 恒假 / `A OR NOT A` 恒真（含跨括号结构比较，函数调用不误报）。
+- 模板参数契约：类型错误/枚举非法为 error，未知参数为 warning；生成前拦截，不再静默按默认值生成。
+- 生成后审计：程序正文中未绑定全局标签的软元件（排除 SM/SD 系统继电器）→ warning。
+- Bench 回归增加语义断言：8 个基准场景不得出现全局/局部重名、W011/W012、裸软元件。
+
+### 验证
+
+- 测试 306/306 通过（新增 `test/semantic-integrity.test.ts` 8 个用例，Bench 语义断言）。
+- 示例 spec 清理：`alarm_interlock`（3 路报警 + 确认/复位）、`tank_level`（去掉未实现的阈值/报警参数）、
+  `modbus_read`（补齐 M101/M102 状态标签）；全部 `specs/` 与 `bench/` 生成 0 error / 0 warning。
+- `gen specs/motor_start_stop.json` 生成物：X2 正确映射到 `bFault`，锁存变量为 `bFaultLatch`，
+  不再出现恒假复位条件与 X3 裸地址。
+
 ## 0.8.0（2026-11-15）——编程习惯沉淀闭环
 
 ### 新增：风格档案（Style Profile）

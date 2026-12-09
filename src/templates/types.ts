@@ -10,6 +10,8 @@ export interface TemplateParamDef {
   type: 'number' | 'string' | 'boolean';
   description: string;
   default?: string | number | boolean;
+  /** 字符串枚举参数的可选值（非空时强校验）。 */
+  values?: readonly string[];
 }
 
 export interface TemplateContext {

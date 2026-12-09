@@ -1,7 +1,7 @@
 /**
  * 模板：state_machine —— CASE 状态机（待机 → 运行 → 停止，含非法转移保护）。
  *
- * IO 约定：X0 启动、X1 停止、X2 故障、Y0 运行输出。
+ * IO 约定：X0 启动、X1 停止、X2 故障（可选）；Y0 运行输出。
  *
  * 状态：0=待机，1=运行，2=停止（故障/停止后进入）。
  * 非法转移保护：
@@ -15,8 +15,26 @@ import { headerFor, pickDevice, renderProgram } from './helpers.ts';
 function instantiate(ctx: TemplateContext): string {
   const xStart = pickDevice(ctx, 'X', 0, 'X0');
   const xStop = pickDevice(ctx, 'X', 1, 'X1');
-  const xFault = pickDevice(ctx, 'X', 2, 'X2');
+  // 故障输入可选：没有第 3 个 X 时不要凭空引用 X2
+  const xFault = pickDevice(ctx, 'X', 2, '');
+  const hasFault = xFault !== '';
   const yRun = pickDevice(ctx, 'Y', 0, 'Y0');
+
+  const idleBranch = hasFault
+    ? [
+        `        IF ${xFault} THEN`,
+        `            nState := 2;`,
+        `        ELSIF ${xStart} AND NOT ${xStop} THEN`,
+        `            nState := 1;`,
+        `        END_IF;`,
+      ]
+    : [
+        `        IF ${xStart} AND NOT ${xStop} THEN`,
+        `            nState := 1;`,
+        `        END_IF;`,
+      ];
+  const runToStop = hasFault ? `${xFault} OR ${xStop}` : xStop;
+  const stopToIdle = hasFault ? `NOT ${xFault} AND NOT ${xStop}` : `NOT ${xStop}`;
 
   const body = [
     `// 1) 非法状态保护：状态号越界时强制回待机`,
@@ -27,17 +45,13 @@ function instantiate(ctx: TemplateContext): string {
     `// 2) 状态机：0=待机，1=运行，2=停止`,
     `CASE nState OF`,
     `    0: // 待机：启动条件满足则进入运行`,
-    `        IF ${xFault} THEN`,
-    `            nState := 2;`,
-    `        ELSIF ${xStart} AND NOT ${xStop} THEN`,
-    `            nState := 1;`,
-    `        END_IF;`,
-    `    1: // 运行：停止或故障进入停止`,
-    `        IF ${xFault} OR ${xStop} THEN`,
+    ...idleBranch,
+    `    1: // 运行：停止条件满足进入停止`,
+    `        IF ${runToStop} THEN`,
     `            nState := 2;`,
     `        END_IF;`,
-    `    2: // 停止：故障与停止按钮均解除后回待机`,
-    `        IF NOT ${xFault} AND NOT ${xStop} THEN`,
+    `    2: // 停止：停止条件解除后回待机`,
+    `        IF ${stopToIdle} THEN`,
     `            nState := 0;`,
     `        END_IF;`,
     `    ELSE // 兜底：未知状态回待机`,
