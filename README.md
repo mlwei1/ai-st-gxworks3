@@ -6,8 +6,8 @@ AI 驱动的三菱 PLC **GX Works3 ST** 代码生成、校验与编程习惯沉�
 变成可直接导入 GX Works3 的 **ST 源码 + IEC 61131-10 XML**，导入前先做语法与三菱方言静态检查，
 导入后由 GX Works3 `全部转换` 验证。
 
-- 当前版本：**v0.8.4**
-- 测试：**328/328 通过**
+- 当前版本：**v0.8.5**
+- 测试：**330/330 通过**
 - 零运行时依赖（Node 22 原生 TypeScript 类型剥离 + `node:test`）
 
 > 说明：仿真不作为主线。PLC 程序的价值在**连设备后监视**，本项目暂停了 GX Simulator3 自动化投入，
@@ -15,8 +15,8 @@ AI 驱动的三菱 PLC **GX Works3 ST** 代码生成、校验与编程习惯沉�
 
 **仓库**：[GitHub（主）](https://github.com/mlwei1/ai-st-gxworks3) · [Gitee 镜像](https://gitee.com/mlwei1/ai-st-gxworks3)
 
-![version](https://img.shields.io/badge/version-0.8.4-2563eb)
-![tests](https://img.shields.io/badge/tests-328%2F328-059669)
+![version](https://img.shields.io/badge/version-0.8.5-2563eb)
+![tests](https://img.shields.io/badge/tests-330%2F330-059669)
 ![license](https://img.shields.io/badge/license-MIT-7c3aed)
 ![platform](https://img.shields.io/badge/platform-FX5U%20%2F%20GX%20Works3-0891b2)
 
@@ -63,7 +63,22 @@ ST 文本导入（剪贴板也是专有二进制）。但 GX Works3 支持 **IEC
 
 ---
 
-## 30 秒上手
+## Windows 一键安装（给最终用户）
+
+不需要预装 Node.js：
+
+1. 解压发布包到 `D:\AI-ST-GXWorks3` 这类纯英文路径；
+2. 双击 `install.cmd`（自动使用系统 Node，或下载便携版 Node 到 `runtime/node`）；
+3. 双击 `ai-setup.cmd` 配置 API Key；
+4. 双击 `ai-test.cmd` 验证连通；
+5. 之后用桌面快捷方式或 `launcher.cmd` 运行。
+
+离线安装：把 Node Windows zip 放进 `runtime\`，运行 `install.cmd -Offline`。
+详见 [docs/安装与首次使用.md](docs/安装与首次使用.md)。
+
+---
+
+## 30 秒上手（开发者）
 
 要求：Node.js **22.6+**，GX Works3（导入时需要）。
 
@@ -190,6 +205,7 @@ GX Works3 虽不能读工程文件，但支持导入 IEC 61131-10 XML：程序�
 | 交付/MCP | `deliver` 报告+追溯+SHA256；`mcp` 6 个工具（含 `spec_eval`） |
 | 评测/指标 | `eval`：L0+语义+L2 静态安全；CPR/BPR/MRO 可注入；FTR 仅在 L1+L3 齐全时计算 |
 | 用户案例回收 | `case analyze`：GX 导出的 XML/ST → 静态检查 + baseline 差异 + 习惯候选 + 真机记录归档 |
+| Windows 安装 | `install.cmd` 便携 Node / 桌面快捷方式；`launcher.cmd` 单入口；发布包脚本 |
 | LLM 兜底 | `--llm`，支持 GX 编译错误回灌重生成；`ai setup` 接 OpenAI/Anthropic/DeepSeek/Qwen/Ollama |
 
 ---
@@ -290,7 +306,7 @@ profiles/           编程习惯档案（个人/公司/项目 + 提问清单 + �
 cases/              用户案例库（运行时生成；含输入/证据/SHA256）
 templates/          FX5U_ST_Template.gx3（纯 ST 模板工程）
 docs/               设计文档、导入指南、RAG、证据
-test/               node:test（328 用例）
+test/               node:test（330 用例）
 tools/              demo 与维护脚本
 ```
 
@@ -302,7 +318,7 @@ tools/              demo 与维护脚本
 
 | 项 | 结果 |
 |---|---|
-| 单元/集成测试 | **328/328 通过**（`npm test`） |
+| 单元/集成测试 | **330/330 通过**（`npm test`） |
 | 语义完整性 | 全局/局部重名、`A AND NOT A` 恒假条件、模板参数类型、未绑定软元件均有检查与回归 |
 | 评测入口 | `eval --bench`：8/8 L0 + 8/8 L2 通过；CPR/BPR/MRO 无数据时明确 `not-measured`；FTR 仅在有 L1+L3 时计算 |
 | GX Works3 XML 导入 + 全部转换 | 标准模板、工业 v2、FB、中文标签、自动停止序列均 `Error:0`（证据见 `docs/evidence/M4/`） |
@@ -342,6 +358,7 @@ tools/              demo 与维护脚本
 - 交付/MCP：[docs/M3-交付与MCP.md](docs/M3-交付与MCP.md)
 - 评测与指标：[docs/评测与指标.md](docs/评测与指标.md)
 - 用户案例回收：[docs/用户案例回收与分析.md](docs/用户案例回收与分析.md)
+- Windows 安装：[docs/安装与首次使用.md](docs/安装与首次使用.md)
 - AI 模型配置：[docs/AI模型配置.md](docs/AI模型配置.md)
 - 变更记录：[CHANGELOG.md](CHANGELOG.md)
 
@@ -350,7 +367,7 @@ tools/              demo 与维护脚本
 ## 开发
 
 ```bash
-npm test                 # 328 个测试
+npm test                 # 330 个测试
 npm start -- gen specs/motor_start_stop.json -o ./out
 ```
 

@@ -1,0 +1,39 @@
+/**
+ * Windows 打包/安装入口回归：文件存在、版本参数、launcher 冒烟。
+ */
+
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { spawnSync } from 'node:child_process';
+import { resolve } from 'node:path';
+
+test('Windows 打包：launcher/install/ai-setup 与安装脚本齐全', async () => {
+  for (const f of ['launcher.cmd', 'install.cmd', 'ai-setup.cmd', 'ai-test.cmd', 'ai-status.cmd']) {
+    assert.ok(existsSync(resolve(f)), `缺少 ${f}`);
+  }
+  const installer = await readFile(resolve('scripts/install-windows.ps1'), 'utf8');
+  assert.match(installer, /nodejs\.org\/dist/);
+  assert.match(installer, /runtime/);
+  assert.match(installer, /Expand-Archive/);
+
+  const release = await readFile(resolve('scripts/build-release.ps1'), 'utf8');
+  assert.match(release, /ai-st-gxworks3-/);
+  assert.match(release, /ZipArchive/);
+
+  const pkg = JSON.parse(await readFile(resolve('package.json'), 'utf8')) as {
+    scripts?: Record<string, string>;
+  };
+  assert.ok(pkg.scripts?.['package:win']?.includes('build-release.ps1'));
+});
+
+test('Windows launcher：ai path 可运行', { skip: process.platform !== 'win32' }, () => {
+  const r = spawnSync(process.env.ComSpec ?? 'cmd.exe', ['/c', 'launcher.cmd', 'ai', 'path'], {
+    cwd: resolve('.'),
+    encoding: 'utf8',
+    timeout: 30000,
+  });
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  assert.match(r.stdout, /config\.json/);
+});

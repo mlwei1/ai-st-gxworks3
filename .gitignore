@@ -18,3 +18,7 @@ cases/
 .ai-st-gxworks3/
 config/ai.json
 .env
+
+# 安装/发布产物
+runtime/
+release/

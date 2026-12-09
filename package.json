@@ -1,6 +1,6 @@
 {
   "name": "ai-st-gxworks3",
-  "version": "0.8.4",
+  "version": "0.8.5",
   "private": true,
   "description": "AI 驱动的三菱 GX Works3 ST 语言代码生成与校验工具（FX5U / iQ-F）",
   "type": "module",
@@ -17,7 +17,8 @@
     "deliver": "node --experimental-strip-types --no-warnings src/cli.ts deliver",
     "mcp": "node --experimental-strip-types --no-warnings src/cli.ts mcp",
     "eval": "node --experimental-strip-types --no-warnings src/cli.ts eval --bench",
-    "build-xml": "node --experimental-strip-types --no-warnings src/cli.ts build-xml"
+    "build-xml": "node --experimental-strip-types --no-warnings src/cli.ts build-xml",
+    "package:win": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-release.ps1"
   },
   "keywords": [
     "PLC",
