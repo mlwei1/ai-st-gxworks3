@@ -14,11 +14,12 @@
   - OpenAI 兼容：OpenAI / DeepSeek / Qwen / Moonshot / Ollama / 自建端点；
   - 环境变量仍兼容 `ANTHROPIC_*` / `OPENAI_*`，且只覆盖设置了的字段。
 - `generate` 与 `gen --llm` 自动读取配置；未配置时给出可操作的 `ai setup` 命令。
+- `generate` 生成后自动产出 IEC 61131-10 XML（可直接导入 GX Works3），同时保留 ST/标签/粘贴文本。
 - `docs/AI模型配置.md`：配置优先级、provider、key 安全、常见问题。
 
 ### 验证
 
-- 测试 327/327 通过（新增 `test/ai-config.test.ts` 6 个用例）；
+- 测试 328/328 通过（新增 `test/ai-config.test.ts` 6 个用例、AI→XML 1 个用例）；
 - 覆盖：文件/环境优先级、key 掩码、本地模型免 key、双协议请求格式、CLI setup 不触网。
 
 ## 0.8.3（2026-11-15）——用户案例回收与分析

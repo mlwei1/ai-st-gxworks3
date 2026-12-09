@@ -27,6 +27,7 @@ import { astToIecProject } from './emit/iec-project.ts';
 import { emitIecXml } from './emit/iecxml.ts';
 import { generateFromSpec } from './gen/generate.ts';
 import { extractPouBodies } from './pipeline/pou-text.ts';
+import { buildXmlFromStFile } from './pipeline/build.ts';
 import { deliverFromSpec, formatDeliverySummary } from './deliver/index.ts';
 import { analyzeCase, listCases } from './case/index.ts';
 import {
@@ -1100,8 +1101,34 @@ async function cmdGenerate(args: Args): Promise<number> {
     console.log(`✓ 标签 CSV 已保存: ${outDir}\\*.csv`);
   }
 
+  // AI 生成结果也直接产出可导入 GX Works3 的 IEC 61131-10 XML
+  let xmlPath: string | undefined;
+  if (errors === 0) {
+    const built = await buildXmlFromStFile(stPath, {
+      outDir,
+      projectName: (args.name as string) ?? basename(stPath).replace(/\.st$/i, ''),
+      target: (args.target as 'FX5U' | 'iQ-R') ?? 'FX5U',
+    });
+    if (built.ok && built.xmlPath) {
+      xmlPath = built.xmlPath;
+      console.log(`✓ IEC XML 已保存: ${built.xmlPath}`);
+    } else {
+      console.log('▲ IEC XML 未生成（不影响 ST 文本）：');
+      for (const d of built.diagnostics.filter((x) => x.severity === 'error')) {
+        console.log(`  ${d.code}: ${d.message}`);
+      }
+    }
+  }
+
   console.log('');
-  console.log('导入步骤：');
+  if (xmlPath) {
+    console.log('导入步骤（推荐 XML）：');
+    console.log('  1) GX Works3 新建 FX5U 工程（程序语言选“不指定”）');
+    console.log(`  2) 工程 → 导入文件 → IEC61131-10 XML格式 → ${xmlPath}`);
+    console.log('  3) 转换 → 全部转换，检查 Error:0');
+    console.log('');
+  }
+  console.log('备选导入步骤（粘贴）：');
   console.log('  1) 程序/FB 右键 → 局部标签 → 导入文件 → *_local_labels.csv');
   console.log('  2) 全局标签 右键 → 导入文件 → Global.csv');
   console.log('  3) 「程序本体」工作表粘贴对应 .st 内容');

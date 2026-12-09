@@ -7,7 +7,7 @@ AI 驱动的三菱 PLC **GX Works3 ST** 代码生成、校验与编程习惯沉�
 导入后由 GX Works3 `全部转换` 验证。
 
 - 当前版本：**v0.8.4**
-- 测试：**327/327 通过**
+- 测试：**328/328 通过**
 - 零运行时依赖（Node 22 原生 TypeScript 类型剥离 + `node:test`）
 
 > 说明：仿真不作为主线。PLC 程序的价值在**连设备后监视**，本项目暂停了 GX Simulator3 自动化投入，
@@ -16,7 +16,7 @@ AI 驱动的三菱 PLC **GX Works3 ST** 代码生成、校验与编程习惯沉�
 **仓库**：[GitHub（主）](https://github.com/mlwei1/ai-st-gxworks3) · [Gitee 镜像](https://gitee.com/mlwei1/ai-st-gxworks3)
 
 ![version](https://img.shields.io/badge/version-0.8.4-2563eb)
-![tests](https://img.shields.io/badge/tests-327%2F327-059669)
+![tests](https://img.shields.io/badge/tests-328%2F328-059669)
 ![license](https://img.shields.io/badge/license-MIT-7c3aed)
 ![platform](https://img.shields.io/badge/platform-FX5U%20%2F%20GX%20Works3-0891b2)
 
@@ -209,7 +209,7 @@ node --experimental-strip-types --no-warnings src/cli.ts <命令> [参数]
 | `check <file.st...>` | ST 语法 + 三菱方言检查 |
 | `build-xml <file.st> [-o outdir]` | 纯 ST → IEC XML |
 | `build-text <file.st> [-o outdir]` | ST → 可粘贴文本 + 标签 CSV（备选通道） |
-| `generate "<需求>" [--io io.txt] [--style p.json]` | AI 生成 ST（先 `ai setup` 配置模型） |
+| `generate "<需求>" [--io io.txt] [--style p.json]` | AI 生成 ST + IEC XML（先 `ai setup` 配置模型） |
 | `generate ... --llm --compiler-errors errors.json` | 带 GX 编译错误重新生成 |
 | `ai setup|status|test|path|clear` | 配置 AI 模型：provider、端点、模型、API Key（本地保存/掩码显示） |
 | `deliver <spec.json> [-o outdir]` | 交付包（报告/追溯/SHA256） |
@@ -290,7 +290,7 @@ profiles/           编程习惯档案（个人/公司/项目 + 提问清单 + �
 cases/              用户案例库（运行时生成；含输入/证据/SHA256）
 templates/          FX5U_ST_Template.gx3（纯 ST 模板工程）
 docs/               设计文档、导入指南、RAG、证据
-test/               node:test（327 用例）
+test/               node:test（328 用例）
 tools/              demo 与维护脚本
 ```
 
@@ -302,7 +302,7 @@ tools/              demo 与维护脚本
 
 | 项 | 结果 |
 |---|---|
-| 单元/集成测试 | **327/327 通过**（`npm test`） |
+| 单元/集成测试 | **328/328 通过**（`npm test`） |
 | 语义完整性 | 全局/局部重名、`A AND NOT A` 恒假条件、模板参数类型、未绑定软元件均有检查与回归 |
 | 评测入口 | `eval --bench`：8/8 L0 + 8/8 L2 通过；CPR/BPR/MRO 无数据时明确 `not-measured`；FTR 仅在有 L1+L3 时计算 |
 | GX Works3 XML 导入 + 全部转换 | 标准模板、工业 v2、FB、中文标签、自动停止序列均 `Error:0`（证据见 `docs/evidence/M4/`） |
@@ -350,7 +350,7 @@ tools/              demo 与维护脚本
 ## 开发
 
 ```bash
-npm test                 # 327 个测试
+npm test                 # 328 个测试
 npm start -- gen specs/motor_start_stop.json -o ./out
 ```
 

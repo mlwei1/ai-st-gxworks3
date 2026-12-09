@@ -219,3 +219,26 @@ test('转换：未知的 POU 类型退化为 program', () => {
   });
   assert.match(result.combined, /PROGRAM X/);
 });
+
+test('AI 生成物可直接构建 IEC XML（导入 GX Works3）', async () => {
+  const { mkdtemp, writeFile, readFile, rm } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { buildXmlFromStFile } = await import('../src/pipeline/build.ts');
+  const { convertAIGenerated } = await import('../src/ai/convert.ts');
+
+  const dir = await mkdtemp(join(tmpdir(), 'aist-ai-xml-'));
+  try {
+    const stPath = join(dir, 'generated.st');
+    await writeFile(stPath, convertAIGenerated(AI_OUTPUT).combined, 'utf8');
+    const r = await buildXmlFromStFile(stPath, { outDir: dir, projectName: 'ai_demo' });
+    assert.equal(r.ok, true, JSON.stringify(r.diagnostics));
+    const xml = await readFile(r.xmlPath!, 'utf8');
+    assert.match(xml, /<Project /);
+    assert.match(xml, /<Program name="Main">/);
+    assert.match(xml, /<FunctionBlock name="FB_Motor">/);
+    assert.match(xml, /<Address address="D100"\/>/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});
